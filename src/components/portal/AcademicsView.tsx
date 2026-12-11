@@ -26,6 +26,7 @@ import {
   SUBJECT_RESULTS,
   WEEKLY_TIMETABLE,
 } from '../../data/campusData';
+import { AdminAcademicsAnalytics } from './admin/AdminAcademicsAnalytics';
 
 export interface AcademicsViewProps {
   role: UserRole;
@@ -70,6 +71,13 @@ function computeGrade(score: number): string {
 }
 
 export function AcademicsView({ role }: AcademicsViewProps) {
+  if (role === 'admin') {
+    return <AdminAcademicsAnalytics />;
+  }
+  return <StandardAcademicsView role={role} />;
+}
+
+function StandardAcademicsView({ role }: AcademicsViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<AcademicsSubTab>('results');
   const [selectedTerm, setSelectedTerm] = useState<TermKey>('finalScore');
   const [selectedDay, setSelectedDay] = useState<DayKey>('Mon');

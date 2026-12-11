@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { CAMPUS_INFO, INITIAL_CHALLANS, ROLE_PROFILES } from '../../data/campusData';
 import type { FeeChallan, UserRole } from '../../types/portal';
+import { AdminFeeManager } from './admin/AdminFeeManager';
 
 interface FeesChallanViewProps {
   role: UserRole;
@@ -103,6 +104,13 @@ const STATUS_CONFIG = {
 } as const;
 
 export function FeesChallanView({ role }: FeesChallanViewProps) {
+  if (role === 'admin') {
+    return <AdminFeeManager />;
+  }
+  return <StandardFeesChallanView role={role} />;
+}
+
+function StandardFeesChallanView({ role }: FeesChallanViewProps) {
   const [challans, setChallans] = useState<FeeChallan[]>(INITIAL_CHALLANS);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
