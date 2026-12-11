@@ -1,5 +1,7 @@
 # The Educators — Al Ghafoor Campus, Faisalabad | Digital Portal
 
+**Live Demo:** https://edu-portal-orpin.vercel.app/
+
 A MotionSites.ai-inspired, interactive education portal built for **The Educators — Al Ghafoor Campus, Faisalabad** *(A Project of Beaconhouse)* — covering both **101-C People's Colony No. 1 (Pre-School & Girls Campus)** and **130-C People's Colony No. 1 (Boys Campus)**.
 
 ## Features
