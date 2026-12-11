@@ -1,0 +1,186 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --educators-navy: #0e2c62;
+    --educators-royal: #0066b3;
+    --educators-teal: #00a98d;
+    --educators-gold: #fec907;
+    --surface-bg: #f6f9fc;
+    --surface-elevated: #ffffff;
+    --surface-border: rgba(14, 44, 98, 0.1);
+  }
+
+  .dark {
+    --surface-bg: #040a16;
+    --surface-elevated: #091429;
+    --surface-border: rgba(0, 169, 141, 0.16);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--surface-bg);
+    transition: background-color 0.35s ease, color 0.35s ease;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: var(--surface-bg);
+  }
+}
+
+.font-display {
+  font-family: 'Syne', 'Plus Jakarta Sans', sans-serif;
+}
+
+.font-educators-wordmark {
+  font-family: 'Oswald', 'Syne', sans-serif;
+}
+
+.font-beaconhouse {
+  font-family: 'UnifrakturMaguntia', 'Instrument Serif', Georgia, serif;
+}
+
+.font-serif-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Subtle MotionSites architectural grid — Light & Dark adaptive */
+.bg-architectural-grid {
+  background-image:
+    linear-gradient(to right, rgba(0, 102, 179, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 169, 141, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.dark .bg-architectural-grid {
+  background-image:
+    linear-gradient(to right, rgba(0, 169, 141, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 102, 179, 0.065) 1px, transparent 1px);
+}
+
+/* Editorial grain overlay */
+.bg-noise-subtle {
+  background-image: radial-gradient(rgba(14, 44, 98, 0.06) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.dark .bg-noise-subtle {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
+}
+
+/* Glass card sheen — Clean porcelain in Light mode, obsidian glass in Dark mode */
+.glass-panel {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(244, 249, 253, 0.88) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(14, 44, 98, 0.09);
+  box-shadow: 0 12px 34px -18px rgba(14, 44, 98, 0.14);
+}
+
+.dark .glass-panel {
+  background: linear-gradient(
+    145deg,
+    rgba(10, 26, 56, 0.74) 0%,
+    rgba(5, 13, 28, 0.9) 100%
+  );
+  border: 1px solid rgba(0, 169, 141, 0.16);
+  box-shadow: 0 16px 40px -22px rgba(0, 0, 0, 0.65);
+}
+
+.glass-panel-hover {
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease, background-color 0.3s ease;
+}
+
+.glass-panel-hover:hover {
+  border-color: rgba(0, 169, 141, 0.45);
+  box-shadow: 0 20px 44px -20px rgba(0, 102, 179, 0.22), 0 0 24px -10px rgba(0, 169, 141, 0.2);
+}
+
+.dark .glass-panel-hover:hover {
+  border-color: rgba(0, 169, 141, 0.45);
+  box-shadow: 0 20px 50px -20px rgba(0, 102, 179, 0.55), 0 0 28px -10px rgba(0, 169, 141, 0.24);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #edf3f9;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #040a16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #00a98d, #0066b3);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #fec907, #00a98d);
+}
+
+/* Automatic readable light-mode adaptation for utility surfaces inside portal sub-views */
+html:not(.dark) .portal-adaptive-scope .text-white {
+  color: #0e2c62;
+}
+html:not(.dark) .portal-adaptive-scope .text-slate-100,
+html:not(.dark) .portal-adaptive-scope .text-slate-200 {
+  color: #1e293b;
+}
+html:not(.dark) .portal-adaptive-scope .text-slate-300 {
+  color: #334155;
+}
+html:not(.dark) .portal-adaptive-scope .text-slate-400 {
+  color: #475569;
+}
+html:not(.dark) .portal-adaptive-scope .bg-\[\#050914\],
+html:not(.dark) .portal-adaptive-scope .bg-\[\#040a16\],
+html:not(.dark) .portal-adaptive-scope .bg-slate-950\/90,
+html:not(.dark) .portal-adaptive-scope .bg-slate-950\/80,
+html:not(.dark) .portal-adaptive-scope .bg-slate-950\/70,
+html:not(.dark) .portal-adaptive-scope .bg-slate-950\/60,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/90,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/80,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/70,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/60,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/50,
+html:not(.dark) .portal-adaptive-scope .bg-slate-900\/40,
+html:not(.dark) .portal-adaptive-scope .bg-white\/5,
+html:not(.dark) .portal-adaptive-scope .bg-white\/\[0\.03\],
+html:not(.dark) .portal-adaptive-scope .bg-white\/\[0\.04\] {
+  background-color: rgba(255, 255, 255, 0.88);
+}
+html:not(.dark) .portal-adaptive-scope .border-white\/10,
+html:not(.dark) .portal-adaptive-scope .border-white\/15,
+html:not(.dark) .portal-adaptive-scope .border-slate-800,
+html:not(.dark) .portal-adaptive-scope .border-slate-700\/60,
+html:not(.dark) .portal-adaptive-scope .border-slate-800\/80 {
+  border-color: rgba(14, 44, 98, 0.12);
+}
+/* Keep crisp white text on solid brand gradient / colored buttons & badges */
+html:not(.dark) .portal-adaptive-scope .keep-white,
+html:not(.dark) .portal-adaptive-scope .keep-white * {
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
