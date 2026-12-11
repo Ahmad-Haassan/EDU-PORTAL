@@ -100,6 +100,21 @@ function getCurrentTimeLabel(): string {
   return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function buildWelcomeMessage(role: UserRole): ChatMessage {
+  const profile = ROLE_PROFILES[role];
+  return {
+    id: 'welcome-msg',
+    sender: 'assistant',
+    text: `Assalam-o-Alaikum, ${profile.name}! I'm the Al Ghafoor Campus RAG AI Assistant. Ask me anything in English or Roman Urdu about school timings, 1Link fee challans, PTM dates, winter break, timetable, or admissions — every answer is grounded in our live campus index.`,
+    highlights: [
+      `Indexed Knowledge Base: ${CAMPUS_RAG_DOCUMENTS.length} Official Campus Documents + Live Ledger & Timetable`,
+      `Campus: ${CAMPUS_INFO.campusName}, ${CAMPUS_INFO.city} (${CAMPUS_INFO.campusCode})`,
+    ],
+    citations: [{ doc: CAMPUS_RAG_DOCUMENTS[0], confidence: 99 }],
+    timestamp: 'Live',
+  };
+}
+
 interface RagResponsePayload {
   text: string;
   highlights: string[];
@@ -110,19 +125,16 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
   const normalized = query.toLowerCase();
   const tokens = tokenize(query);
 
-  // Score each indexed document from CAMPUS_RAG_DOCUMENTS
   const scored = CAMPUS_RAG_DOCUMENTS.map((doc) => {
     const titleLower = doc.title.toLowerCase();
     const contentLower = doc.content.toLowerCase();
     const categoryLower = doc.category.toLowerCase();
 
     let score = 0;
-    let directHits = 0;
 
     for (const token of tokens) {
       if (doc.keywords.some((kw) => kw === token || kw.includes(token) || token.includes(kw))) {
         score += 5;
-        directHits += 1;
       }
       if (titleLower.includes(token)) {
         score += 3.5;
@@ -135,7 +147,6 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
       }
     }
 
-    // Extra phrase boosts for natural English & Roman Urdu queries
     if (
       doc.id === 'doc-timings-02' &&
       /(timing|time|waqt|friday|winter timing|summer timing|school open|school close)/.test(normalized)
@@ -173,7 +184,7 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
       score += 8;
     }
 
-    return { doc, score, directHits };
+    return { doc, score };
   }).sort((a, b) => b.score - a.score);
 
   const isTimetableQuery =
@@ -183,7 +194,6 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
 
   const topMatches = scored.filter((s) => s.score > 0).slice(0, 2);
 
-  // Build citations with realistic confidence scores
   const citations: RetrievedCitation[] =
     topMatches.length > 0
       ? topMatches.map((item, idx) => {
@@ -194,17 +204,11 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
             confidence: Math.min(98, base + bonus),
           };
         })
-      : [
-          {
-            doc: CAMPUS_RAG_DOCUMENTS[0],
-            confidence: 78,
-          },
-        ];
+      : [{ doc: CAMPUS_RAG_DOCUMENTS[0], confidence: 78 }];
 
   const primaryDoc = citations[0].doc;
   const currentDueChallan = INITIAL_CHALLANS.find((c) => c.status === 'due') ?? INITIAL_CHALLANS[0];
 
-  // Live structured synthesis over timetable if asked
   if (isTimetableQuery) {
     const dayMap: Record<string, 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri'> = {
       mon: 'Mon',
@@ -225,9 +229,7 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
 
     return {
       text: `Here is the live Grade 10 Emerald timetable for ${targetDay} at ${CAMPUS_INFO.campusName}, synced with the Winter Timings Policy (${CAMPUS_INFO.timings.winter}):`,
-      highlights: slots.map(
-        (s) => `${s.time} · ${s.subject} (${s.teacher} — ${s.room})`
-      ),
+      highlights: slots.map((s) => `${s.time} · ${s.subject} (${s.teacher} — ${s.room})`),
       citations: [
         { doc: timingsDoc, confidence: 95 },
         ...(primaryDoc.id !== timingsDoc.id ? [{ doc: primaryDoc, confidence: 86 }] : []),
@@ -235,7 +237,6 @@ function runCampusRagRetrieval(query: string, role: UserRole): RagResponsePayloa
     };
   }
 
-  // Enrich answers per matched primary document using live structured campus state
   if (primaryDoc.id === 'doc-fees-03') {
     return {
       text: `For ${CAMPUS_INFO.campusName} (${CAMPUS_INFO.academicSession}), monthly challans are due by the 15th of each month. Your active ${currentDueChallan.month} challan (${currentDueChallan.challanNo}) is ready for instant digital payment via 1Link / KuickPay or Bank Al-Habib.`,
@@ -328,24 +329,7 @@ export function CampusRagAssistant({
   isOpen = false,
   onClose,
 }: CampusRagAssistantProps) {
-  const profile = ROLE_PROFILES[role];
-
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
-      id: 'welcome-msg',
-      sender: 'assistant',
-      text: `Assalam-o-Alaikum, ${profile.name}! I'm the Al Ghafoor Campus RAG AI Assistant. Ask me anything in English or Roman Urdu about school timings, 1Link fee challans, PTM dates, winter break, timetable, or admissions — every answer is grounded in our live campus index.`,
-      highlights: [
-        `Indexed Knowledge Base: ${CAMPUS_RAG_DOCUMENTS.length} Official Campus Documents + Live Ledger & Timetable`,
-        `Campus: ${CAMPUS_INFO.campusName}, ${CAMPUS_INFO.city} (${CAMPUS_INFO.campusCode})`,
-      ],
-      citations: [
-        { doc: CAMPUS_RAG_DOCUMENTS[0], confidence: 99 },
-      ],
-      timestamp: 'Live',
-    },
-  ]);
-
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [buildWelcomeMessage(role)]);
   const [input, setInput] = useState('');
   const [isRetrieving, setIsRetrieving] = useState(false);
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
@@ -355,7 +339,16 @@ export function CampusRagAssistant({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
-  // Track which doc IDs were cited in the most recent assistant message
+  // Sync welcome greeting if user switches role before sending any messages
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === 'welcome-msg') {
+        return [buildWelcomeMessage(role)];
+      }
+      return prev;
+    });
+  }, [role]);
+
   const lastCitedDocIds = useMemo(() => {
     const lastAssistant = [...messages].reverse().find((m) => m.sender === 'assistant');
     return new Set(lastAssistant?.citations?.map((c) => c.doc.id) ?? []);
@@ -376,15 +369,24 @@ export function CampusRagAssistant({
     };
   }, []);
 
+  // Escape key & body scroll lock in drawer mode
   useEffect(() => {
     if (mode !== 'drawer' || !isOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [mode, isOpen, onClose]);
 
   const submitQuery = (rawText: string) => {
@@ -414,7 +416,7 @@ export function CampusRagAssistant({
       };
       setMessages((prev) => [...prev, assistantMessage]);
       setIsRetrieving(false);
-    }, 450);
+    }, 420);
   };
 
   const toggleCitation = (key: string) => {
@@ -423,30 +425,30 @@ export function CampusRagAssistant({
 
   const renderChatColumn = (isDrawer: boolean) => (
     <div
-      className={`flex flex-col overflow-hidden ${
+      className={`flex min-h-0 flex-col overflow-hidden bg-white dark:bg-[#0b1528] ${
         isDrawer
-          ? 'h-full bg-[#060c1d]'
-          : 'glass-panel h-[650px] rounded-3xl lg:h-[690px]'
+          ? 'h-full'
+          : 'h-[620px] rounded-2xl border border-slate-200/80 shadow-xs dark:border-slate-800 lg:h-[660px]'
       }`}
     >
       {/* Chat Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/60 px-4 py-3.5 sm:px-5">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#113b86] via-[#2563eb] to-[#f5b335] text-white shadow-lg shadow-blue-950/50">
-            <Sparkles className="h-5 w-5" />
-            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-slate-950 bg-emerald-400" />
+          <div className="keep-white relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0e2c62] via-[#0066b3] to-[#00a98d] text-white shadow-xs">
+            <Sparkles className="h-4.5 w-4.5" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900 dark:bg-emerald-400" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="truncate font-display text-sm font-bold text-white sm:text-base">
+              <h3 className="truncate font-display text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
                 Campus RAG AI Assistant
               </h3>
-              <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 sm:inline-flex">
-                Ground-Truth Verified
+              <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 sm:inline-flex">
+                Verified Index
               </span>
             </div>
-            <p className="truncate text-[11px] text-slate-400">
-              {CAMPUS_INFO.campusName} · English & Roman Urdu Retrieval
+            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {CAMPUS_INFO.campusName} · English &amp; Roman Urdu Retrieval
             </p>
           </div>
         </div>
@@ -456,9 +458,9 @@ export function CampusRagAssistant({
             <button
               type="button"
               onClick={() => setShowDrawerIndex((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 transition hover:border-amber-400/45"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-[#00a98d] hover:text-[#0e2c62] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-[#00a98d] dark:hover:text-white"
             >
-              <Database className="h-3.5 w-3.5" />
+              <Database className="h-3.5 w-3.5 text-[#00a98d]" />
               <span>{CAMPUS_RAG_DOCUMENTS.length} Docs</span>
             </button>
           )}
@@ -466,7 +468,7 @@ export function CampusRagAssistant({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700/80 bg-slate-900/80 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="cursor-pointer rounded-xl border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-white"
               aria-label="Close Campus AI Drawer"
             >
               <X className="h-4 w-4" />
@@ -482,10 +484,10 @@ export function CampusRagAssistant({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-b border-slate-800/80 bg-slate-950/85"
+            className="shrink-0 overflow-hidden border-b border-slate-200/80 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/75"
           >
             <div className="max-h-44 space-y-1.5 overflow-y-auto p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Indexed Campus Knowledge Base ({CAMPUS_RAG_DOCUMENTS.length} Live Documents)
               </div>
               {CAMPUS_RAG_DOCUMENTS.map((doc) => (
@@ -496,10 +498,12 @@ export function CampusRagAssistant({
                     setShowDrawerIndex(false);
                     submitQuery(`Tell me about ${doc.title}`);
                   }}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-left text-xs transition hover:border-amber-400/40"
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-left text-xs transition hover:border-[#00a98d] dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-[#00a98d]/60"
                 >
-                  <span className="truncate font-medium text-slate-200">{doc.title}</span>
-                  <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300">
+                  <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                    {doc.title}
+                  </span>
+                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-[#7ee8d6]">
                     {doc.category}
                   </span>
                 </button>
@@ -512,47 +516,47 @@ export function CampusRagAssistant({
       {/* Message Stream */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
       >
         {messages.map((msg) => {
           const isUser = msg.sender === 'user';
           return (
             <motion.div
               key={msg.id}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22 }}
-              className={`flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+              transition={{ duration: 0.2 }}
+              className={`flex gap-2.5 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
             >
               <div
                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${
                   isUser
-                    ? 'border-amber-400/35 bg-amber-400/15 text-amber-200'
-                    : 'border-blue-400/35 bg-blue-500/15 text-blue-300'
+                    ? 'border-blue-200 bg-blue-50 text-[#0066b3] dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-sky-300'
+                    : 'border-teal-200 bg-teal-50 text-teal-700 dark:border-[#00a98d]/35 dark:bg-[#00a98d]/15 dark:text-[#7ee8d6]'
                 }`}
               >
                 {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
               </div>
 
               <div
-                className={`max-w-[88%] space-y-2.5 sm:max-w-[84%] ${
+                className={`max-w-[88%] space-y-2 sm:max-w-[84%] ${
                   isUser ? 'items-end text-right' : 'items-start'
                 }`}
               >
                 <div
                   className={`rounded-2xl px-4 py-3 text-left text-sm leading-relaxed ${
                     isUser
-                      ? 'rounded-tr-sm bg-gradient-to-br from-[#113b86] to-[#1d4ed8] text-white shadow-lg shadow-blue-950/35'
-                      : 'rounded-tl-sm border border-slate-800/90 bg-slate-900/80 text-slate-200'
+                      ? 'keep-white rounded-tr-sm bg-gradient-to-br from-[#0e2c62] to-[#0066b3] text-white shadow-xs'
+                      : 'rounded-tl-sm border border-slate-200/80 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-900/75 dark:text-slate-100'
                   }`}
                 >
                   <p>{msg.text}</p>
 
                   {msg.highlights && msg.highlights.length > 0 && (
-                    <ul className="mt-3 space-y-1.5 border-t border-slate-800/90 pt-2.5 text-xs text-slate-200">
+                    <ul className="mt-3 space-y-1.5 border-t border-slate-200/80 pt-2.5 text-xs text-slate-700 dark:border-slate-800 dark:text-slate-300">
                       {msg.highlights.map((item, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00a98d]" />
                           <span>{item}</span>
                         </li>
                       ))}
@@ -564,8 +568,8 @@ export function CampusRagAssistant({
                 {!isUser && msg.citations && msg.citations.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                        Retrieved Sources:
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Sources:
                       </span>
                       {msg.citations.map(({ doc, confidence }) => {
                         const citKey = `${msg.id}-${doc.id}`;
@@ -575,21 +579,21 @@ export function CampusRagAssistant({
                             key={citKey}
                             type="button"
                             onClick={() => toggleCitation(citKey)}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                               isExpanded
-                                ? 'border-amber-400/55 bg-amber-400/15 text-amber-200'
-                                : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-blue-400/45 hover:text-white'
+                                ? 'border-[#00a98d] bg-teal-50 text-teal-900 dark:border-[#00a98d]/60 dark:bg-[#00a98d]/15 dark:text-[#7ee8d6]'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-[#0066b3] hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-[#00a98d] dark:hover:text-white'
                             }`}
                           >
-                            <FileText className="h-3 w-3 text-amber-400" />
+                            <FileText className="h-3 w-3 text-[#00a98d]" />
                             <span className="max-w-[165px] truncate">{doc.title}</span>
-                            <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.2 font-mono-code text-[10px] font-semibold text-emerald-300">
-                              {confidence}% match
+                            <span className="rounded-full bg-emerald-50 px-1.5 py-0.2 font-mono-code text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                              {confidence}%
                             </span>
                             {isExpanded ? (
-                              <ChevronUp className="h-3 w-3 opacity-80" />
+                              <ChevronUp className="h-3 w-3 opacity-75" />
                             ) : (
-                              <ChevronDown className="h-3 w-3 opacity-80" />
+                              <ChevronDown className="h-3 w-3 opacity-75" />
                             )}
                           </button>
                         );
@@ -609,16 +613,16 @@ export function CampusRagAssistant({
                             exit={{ opacity: 0, height: 0 }}
                             className="overflow-hidden"
                           >
-                            <div className="rounded-xl border border-amber-400/25 bg-slate-950/90 p-3 text-xs text-slate-300">
+                            <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3 text-xs text-slate-700 dark:border-[#00a98d]/25 dark:bg-slate-950/80 dark:text-slate-300">
                               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-amber-300">
+                                <span className="font-semibold text-slate-900 dark:text-[#7ee8d6]">
                                   {doc.title}
                                 </span>
-                                <span className="font-mono-code text-[10px] text-slate-400">
-                                  {doc.id} · {doc.category} · Updated {doc.updatedAt} · {confidence}%
+                                <span className="font-mono-code text-[10px] text-slate-500 dark:text-slate-400">
+                                  {doc.id} · {doc.category} · {confidence}% match
                                 </span>
                               </div>
-                              <p className="leading-relaxed text-slate-300">{doc.content}</p>
+                              <p className="leading-relaxed">{doc.content}</p>
                             </div>
                           </motion.div>
                         );
@@ -627,38 +631,37 @@ export function CampusRagAssistant({
                   </div>
                 )}
 
-                <div className="px-1 text-[10px] text-slate-500">{msg.timestamp}</div>
+                <div className="px-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  {msg.timestamp}
+                </div>
               </div>
             </motion.div>
           );
         })}
 
-        {/* 450ms Retrieval Pulse Indicator */}
+        {/* Retrieval Indicator */}
         <AnimatePresence>
           {isRetrieving && (
             <motion.div
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              className="flex items-start gap-3"
+              className="flex items-start gap-2.5"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/15 text-amber-300">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 text-teal-700 dark:border-[#00a98d]/35 dark:bg-[#00a98d]/15 dark:text-[#7ee8d6]">
                 <Zap className="h-4 w-4 animate-pulse" />
               </div>
-              <div className="rounded-2xl rounded-tl-sm border border-amber-400/30 bg-slate-900/90 px-4 py-3">
-                <div className="flex items-center gap-2.5 text-xs font-semibold text-amber-200">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
-                  </span>
+              <div className="rounded-2xl rounded-tl-sm border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/80">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#00a98d]" />
                   <span>Retrieving from Al Ghafoor Campus Index...</span>
                 </div>
-                <div className="mt-2 h-1 w-48 overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-2 h-1 w-44 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                   <motion.div
                     initial={{ x: '-100%' }}
                     animate={{ x: '100%' }}
                     transition={{ repeat: Infinity, duration: 0.75, ease: 'linear' }}
-                    className="h-full w-1/2 rounded-full bg-gradient-to-r from-blue-500 via-amber-400 to-rose-500"
+                    className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#00a98d] via-[#0066b3] to-[#fec907]"
                   />
                 </div>
               </div>
@@ -668,15 +671,15 @@ export function CampusRagAssistant({
       </div>
 
       {/* Quick Prompt Chips + Input Bar */}
-      <div className="border-t border-slate-800/80 bg-slate-950/75 p-3.5 sm:p-4">
-        <div className="mb-3 flex flex-wrap gap-1.5">
+      <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/90 p-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:p-4">
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
           {QUICK_PROMPTS.map((prompt) => (
             <button
               key={prompt}
               type="button"
               disabled={isRetrieving}
               onClick={() => submitQuery(prompt)}
-              className="rounded-full border border-slate-700/80 bg-slate-900/85 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-amber-400/50 hover:bg-slate-800 hover:text-amber-200 disabled:opacity-50"
+              className="cursor-pointer rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-[#00a98d] hover:text-[#0e2c62] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-[#00a98d]/60 dark:hover:text-[#7ee8d6]"
             >
               {prompt}
             </button>
@@ -688,49 +691,52 @@ export function CampusRagAssistant({
             e.preventDefault();
             submitQuery(input);
           }}
-          className="flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/90 p-1.5 focus-within:border-amber-400/55"
+          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 transition focus-within:border-[#0066b3] focus-within:ring-2 focus-within:ring-[#0066b3]/15 dark:border-slate-700/80 dark:bg-[#0a1326] dark:focus-within:border-[#00a98d] dark:focus-within:ring-[#00a98d]/20"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask in English or Roman Urdu (e.g., School timings kya hain?)"
-            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
           />
-          <motion.button
+          <button
             type="submit"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
             disabled={isRetrieving || !input.trim()}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#113b86] via-[#2563eb] to-[#f5b335] px-4 text-xs font-bold text-white shadow-md transition hover:brightness-110 disabled:opacity-40"
+            className="keep-white inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0e2c62] via-[#0066b3] to-[#00a98d] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Send className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Ask AI</span>
-          </motion.button>
+          </button>
         </form>
       </div>
     </div>
   );
 
-  // Drawer Mode: Floating Slide-Over Panel from Right
+  // Drawer Mode: Slide-Over Panel from Right
   if (mode === 'drawer') {
     return (
       <AnimatePresence>
         {isOpen && (
-          <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 z-50 flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Campus RAG AI Assistant"
+          >
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onClose}
-              className="fixed inset-0 bg-slate-950/65 backdrop-blur-md"
+              className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
             />
             <motion.aside
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-              className="relative z-10 h-full w-full max-w-md border-l border-slate-800/90 shadow-2xl shadow-black/70 sm:max-w-lg"
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="relative z-10 h-full w-full max-w-md border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0b1528] sm:max-w-lg"
             >
               {renderChatColumn(true)}
             </motion.aside>
@@ -740,30 +746,30 @@ export function CampusRagAssistant({
     );
   }
 
-  // Page Mode: Full Tab View with Left "Indexed Knowledge Base" + Right Chat
+  // Page Mode: Full Tab View with Left Indexed Knowledge Base + Right Chat
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left Panel: Indexed Knowledge Base */}
-      <aside className="glass-panel flex flex-col rounded-3xl p-5 lg:col-span-4">
-        <div className="flex items-start justify-between gap-2 border-b border-slate-800/80 pb-4">
+      <aside className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] lg:col-span-4 lg:h-[660px]">
+        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200/80 pb-4 dark:border-slate-800">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
               <span>{CAMPUS_RAG_DOCUMENTS.length} Live Docs Indexed</span>
             </div>
-            <h3 className="mt-2 font-display text-lg font-bold text-white">
+            <h3 className="mt-2 font-display text-lg font-bold text-slate-900 dark:text-slate-100">
               Indexed Knowledge Base
             </h3>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Official Al Ghafoor Campus policies, fee guides, & schedules searched in real time.
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+              Official Al Ghafoor policies, fee guides, &amp; schedules searched in real time.
             </p>
           </div>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10 text-amber-300">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 text-teal-700 dark:border-[#00a98d]/30 dark:bg-[#00a98d]/15 dark:text-[#7ee8d6]">
             <Database className="h-4 w-4" />
           </div>
         </div>
 
-        <div className="mt-4 space-y-2.5 overflow-y-auto pr-0.5">
+        <div className="mt-4 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
           {CAMPUS_RAG_DOCUMENTS.map((doc) => {
             const isRecentlyCited = lastCitedDocIds.has(doc.id);
             const isExpanded = activeDocPreviewId === doc.id;
@@ -771,36 +777,38 @@ export function CampusRagAssistant({
             return (
               <div
                 key={doc.id}
-                className={`rounded-2xl border p-3.5 transition-all ${
+                className={`rounded-xl border p-3.5 transition-colors ${
                   isRecentlyCited
-                    ? 'border-amber-400/45 bg-amber-400/[0.07] shadow-[0_0_24px_-12px_rgba(245,179,53,0.4)]'
-                    : 'border-slate-800/80 bg-slate-900/55 hover:border-slate-700'
+                    ? 'border-[#00a98d]/60 bg-teal-50/60 dark:border-[#00a98d]/45 dark:bg-[#00a98d]/[0.08]'
+                    : 'border-slate-200/80 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/55 dark:hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setActiveDocPreviewId(isExpanded ? null : doc.id)
-                    }
-                    className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                    onClick={() => setActiveDocPreviewId(isExpanded ? null : doc.id)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left"
                   >
                     <BookOpen
                       className={`mt-0.5 h-4 w-4 shrink-0 ${
-                        isRecentlyCited ? 'text-amber-300' : 'text-blue-400'
+                        isRecentlyCited
+                          ? 'text-[#00a98d]'
+                          : 'text-[#0066b3] dark:text-sky-400'
                       }`}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                         {doc.title}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-medium text-slate-300">
+                        <span className="rounded bg-white px-1.5 py-0.5 font-medium text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:ring-0">
                           {doc.category}
                         </span>
-                        <span className="text-slate-500">Updated {doc.updatedAt}</span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Updated {doc.updatedAt}
+                        </span>
                         {isRecentlyCited && (
-                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-semibold text-emerald-300">
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                             Cited
                           </span>
                         )}
@@ -810,7 +818,7 @@ export function CampusRagAssistant({
                   <button
                     type="button"
                     onClick={() => submitQuery(`Explain ${doc.title}`)}
-                    className="shrink-0 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1 text-[10px] font-semibold text-amber-300 transition hover:border-amber-400/50 hover:text-amber-200"
+                    className="shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-[#0066b3] transition hover:border-[#00a98d] hover:text-[#0e2c62] dark:border-slate-700 dark:bg-slate-950/70 dark:text-[#7ee8d6] dark:hover:border-[#00a98d]"
                     title="Query this document"
                   >
                     Ask
@@ -825,7 +833,7 @@ export function CampusRagAssistant({
                       exit={{ opacity: 0, height: 0 }}
                       className="overflow-hidden"
                     >
-                      <p className="mt-2.5 border-t border-slate-800/80 pt-2.5 text-[11px] leading-relaxed text-slate-300">
+                      <p className="mt-2.5 border-t border-slate-200/80 pt-2.5 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
                         {doc.content}
                       </p>
                     </motion.div>

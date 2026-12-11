@@ -113,3 +113,159 @@ export interface RagDocument {
   keywords: string[];
   content: string;
 }
+
+// --- Extended Role-Specific & Service Domain Types ---
+
+export type CampusBranchName = '101-C Pre-School & Girls' | '130-C Boys';
+
+export type RosterAttendanceStatus = 'present' | 'absent' | 'late';
+
+export interface RosterStudent {
+  id: string;
+  rollNo: string;
+  name: string;
+  campusWing: CampusBranchName;
+  section: string;
+  attendanceStatus: RosterAttendanceStatus;
+  lastCheckIn: string;
+  avgScore: number;
+  pendingScripts: number;
+  guardianPhone: string;
+}
+
+export interface GradingQueueItem {
+  id: string;
+  title: string;
+  section: string;
+  subject: string;
+  submittedCount: number;
+  totalStudents: number;
+  gradedCount: number;
+  dueLabel: string;
+  status: 'needs-grading' | 'in-progress' | 'completed';
+  priority: 'high' | 'medium' | 'low';
+}
+
+export interface PtmSlotInfo {
+  id: string;
+  date: string;
+  timeSlot: string;
+  room: string;
+  campusWing: CampusBranchName;
+  teacherName: string;
+  teacherRole: string;
+  wardName: string;
+  agenda: string[];
+}
+
+export interface GuardianAlert {
+  id: string;
+  title: string;
+  message: string;
+  timestamp: string;
+  category: 'attendance' | 'academic' | 'finance' | 'ptm';
+  severity: 'info' | 'success' | 'warning';
+}
+
+export interface CampusBranchMetrics {
+  id: string;
+  branchCode: string;
+  name: CampusBranchName;
+  address: string;
+  phone: string;
+  wings: string[];
+  enrolledStudents: number;
+  capacity: number;
+  facultyCount: number;
+  attendanceRate: number;
+  feeCollectionRate: number;
+  activeLabs: number;
+  headName: string;
+}
+
+export type AdmissionStatus = 'pending' | 'interview' | 'approved' | 'waitlisted';
+
+export interface AdmissionApplicant {
+  id: string;
+  applicationNo: string;
+  studentName: string;
+  guardianName: string;
+  phone: string;
+  targetGrade: string;
+  campusBranch: CampusBranchName;
+  appliedDate: string;
+  documentsVerified: boolean;
+  assessmentScore?: string;
+  status: AdmissionStatus;
+  notes?: string;
+}
+
+export type LeaveRequestCategory = 'Medical Leave' | 'Family Event' | 'Urgent Personal';
+
+export type LeaveRequestStatus = 'pending' | 'approved' | 'reviewed';
+
+export interface LeaveRequest {
+  id: string;
+  refId: string;
+  studentName: string;
+  studentId: string;
+  category: LeaveRequestCategory;
+  effectiveDate: string;
+  reason: string;
+  submittedByRole: UserRole;
+  approvingAuthority: string;
+  status: LeaveRequestStatus;
+  submittedAt: string;
+}
+
+export interface LeaveRequestInput {
+  category: LeaveRequestCategory;
+  effectiveDate: string;
+  reason: string;
+  submittedByRole?: UserRole;
+}
+
+export interface CampusNoticeInput {
+  title: string;
+  category: CampusNotice['category'];
+  date: string;
+  summary: string;
+  author: string;
+  pinned?: boolean;
+}
+
+export type ValidationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+export interface RagCitation {
+  doc: RagDocument;
+  /** Relevance score normalized to 0–99% */
+  relevance: number;
+  /** Alias of relevance for backwards compatibility with UI citation chips */
+  confidence: number;
+  matchedKeywords: string[];
+}
+
+export interface RagQueryResponse {
+  query: string;
+  normalizedQuery: string;
+  answer: string;
+  highlights: string[];
+  citations: RagCitation[];
+  topRelevance: number;
+  detectedLanguage: 'en' | 'roman-ur' | 'bilingual';
+  responseTimeMs: number;
+}
+
+export interface PortalPersistedState {
+  version: number;
+  updatedAt: string;
+  assignments: AssignmentItem[];
+  challans: FeeChallan[];
+  notices: CampusNotice[];
+  leaveRequests: LeaveRequest[];
+  ptmConfirmed: boolean;
+  admissionsQueue: AdmissionApplicant[];
+  teacherRoster: RosterStudent[];
+}
