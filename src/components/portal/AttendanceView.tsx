@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AttendanceDay, UserRole } from '../../types/portal';
 import { DECEMBER_ATTENDANCE, ROLE_PROFILES } from '../../data/campusData';
+import { AdminAttendancePage } from './admin/AdminAttendancePage';
 
 export interface AttendanceViewProps {
   role: UserRole;
@@ -92,6 +93,13 @@ function formatFullDate(dayNum: number): string {
 }
 
 export function AttendanceView({ role }: AttendanceViewProps) {
+  if (role === 'admin') {
+    return <AdminAttendancePage />;
+  }
+  return <StandardAttendanceView role={role} />;
+}
+
+function StandardAttendanceView({ role }: AttendanceViewProps) {
   const profile = ROLE_PROFILES[role];
 
   const defaultDay = useMemo(

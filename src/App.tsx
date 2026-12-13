@@ -12,7 +12,20 @@ import { AttendanceView } from './components/portal/AttendanceView';
 import { FeesChallanView } from './components/portal/FeesChallanView';
 import { CampusHubView } from './components/portal/CampusHubView';
 import { CampusRagAssistant } from './components/portal/CampusRagAssistant';
+import { AdminStudentsPage } from './components/portal/admin/AdminStudentsPage';
+import { AdminTeachersPage } from './components/portal/admin/AdminTeachersPage';
+import { AdminClassesSubjectsPage } from './components/portal/admin/AdminClassesSubjectsPage';
+import { AdminAnnouncementsPage } from './components/portal/admin/AdminAnnouncementsPage';
+import { AdminSettingsPage } from './components/portal/admin/AdminSettingsPage';
 import type { PortalTab, UserRole } from './types/portal';
+
+const ADMIN_ONLY_TABS: PortalTab[] = [
+  'admin-students',
+  'admin-teachers',
+  'admin-classes',
+  'admin-announcements',
+  'admin-settings',
+];
 
 export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -25,6 +38,15 @@ export function App() {
     setActiveTab('overview');
     setIsAuthenticated(true);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleRoleChange = (nextRole: UserRole) => {
+    setRole(nextRole);
+    if (nextRole !== 'admin' && ADMIN_ONLY_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    } else if (nextRole === 'admin' && (activeTab === 'campus' || activeTab === 'assistant')) {
+      setActiveTab('overview');
+    }
   };
 
   const handleLogout = () => {
@@ -77,7 +99,7 @@ export function App() {
         >
           <PortalLayout
             role={role}
-            onChangeRole={(nextRole) => setRole(nextRole)}
+            onChangeRole={handleRoleChange}
             activeTab={activeTab}
             onSelectTab={(tab) => setActiveTab(tab)}
             onLogout={handleLogout}
@@ -92,6 +114,11 @@ export function App() {
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               >
                 {activeTab === 'overview' && renderRoleDashboard()}
+                {activeTab === 'admin-students' && <AdminStudentsPage />}
+                {activeTab === 'admin-teachers' && <AdminTeachersPage />}
+                {activeTab === 'admin-classes' && <AdminClassesSubjectsPage />}
+                {activeTab === 'admin-announcements' && <AdminAnnouncementsPage />}
+                {activeTab === 'admin-settings' && <AdminSettingsPage />}
                 {activeTab === 'academics' && <AcademicsView role={role} />}
                 {activeTab === 'attendance' && <AttendanceView role={role} />}
                 {activeTab === 'fees' && <FeesChallanView role={role} />}

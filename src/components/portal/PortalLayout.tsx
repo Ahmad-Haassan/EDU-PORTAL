@@ -12,6 +12,14 @@ import {
   X,
   Calendar,
   ShieldCheck,
+  Home,
+  Users,
+  UserCheck,
+  BookOpen,
+  CreditCard,
+  Award,
+  Megaphone,
+  Settings,
 } from 'lucide-react';
 import type { PortalTab, UserRole } from '../../types/portal';
 import { CAMPUS_INFO, ROLE_PROFILES } from '../../data/campusData';
@@ -35,7 +43,7 @@ interface NavItemConfig {
   badge?: string;
 }
 
-const NAV_ITEMS: NavItemConfig[] = [
+const STANDARD_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'overview',
     label: 'Dashboard',
@@ -75,6 +83,110 @@ const NAV_ITEMS: NavItemConfig[] = [
     badge: 'AI',
   },
 ];
+
+const ADMIN_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: 'overview',
+    label: 'Dashboard',
+    shortDesc: 'Executive overview · Al Ghafoor Campus, Faisalabad',
+    icon: Home,
+  },
+  {
+    id: 'admin-students',
+    label: 'Students Management',
+    shortDesc: 'Enrollment directory, credentials & academic profiles',
+    icon: Users,
+  },
+  {
+    id: 'admin-teachers',
+    label: 'Teachers Management',
+    shortDesc: 'Faculty directory, credentials & course assignments',
+    icon: UserCheck,
+  },
+  {
+    id: 'admin-classes',
+    label: 'Classes & Subjects',
+    shortDesc: 'Sections, curriculum syllabi & performance analytics',
+    icon: BookOpen,
+  },
+  {
+    id: 'attendance',
+    label: 'Attendance',
+    shortDesc: 'Campus attendance logs, trends & leave oversight',
+    icon: CalendarCheck2,
+  },
+  {
+    id: 'fees',
+    label: 'Fees & Payments',
+    shortDesc: 'Editable student fee vouchers, 1Link PSID & collection',
+    icon: CreditCard,
+  },
+  {
+    id: 'academics',
+    label: 'Examinations & Results',
+    shortDesc: 'Class performance, grade distribution & result moderation',
+    icon: Award,
+  },
+  {
+    id: 'admin-announcements',
+    label: 'Announcements',
+    shortDesc: 'Publish circulars & campus-wide notices',
+    icon: Megaphone,
+  },
+  {
+    id: 'admin-settings',
+    label: 'Settings',
+    shortDesc: 'Campus timings, seasonal schedules & system preferences',
+    icon: Settings,
+  },
+];
+
+const TAB_META_FALLBACK: Record<PortalTab, { label: string; shortDesc: string }> = {
+  overview: {
+    label: 'Dashboard',
+    shortDesc: 'Campus overview & daily summary',
+  },
+  academics: {
+    label: 'Academics & Results',
+    shortDesc: 'Report cards, timetable & assignments',
+  },
+  attendance: {
+    label: 'Attendance',
+    shortDesc: 'December log, streaks & leave desk',
+  },
+  fees: {
+    label: 'Fee Challan',
+    shortDesc: '1Link PSID billing & receipts',
+  },
+  campus: {
+    label: 'Campus Hub',
+    shortDesc: 'Circulars, faculty & campus directory',
+  },
+  assistant: {
+    label: 'Campus AI RAG',
+    shortDesc: 'Grounded policy & academic assistant',
+  },
+  'admin-students': {
+    label: 'Students Management',
+    shortDesc: 'Enrollment directory, credentials & academic profiles',
+  },
+  'admin-teachers': {
+    label: 'Teachers Management',
+    shortDesc: 'Faculty directory, credentials & course assignments',
+  },
+  'admin-classes': {
+    label: 'Classes & Subjects',
+    shortDesc: 'Sections, curriculum syllabi & performance analytics',
+  },
+  'admin-announcements': {
+    label: 'Announcements',
+    shortDesc: 'Publish circulars & campus-wide notices',
+  },
+  'admin-settings': {
+    label: 'Settings',
+    shortDesc: 'Campus timings, seasonal schedules & system preferences',
+  },
+};
 
 const ROLE_OPTIONS: { id: UserRole; shortLabel: string; dotColor: string }[] = [
   { id: 'student', shortLabel: 'Student', dotColor: '#0066b3' },
@@ -227,7 +339,12 @@ export function PortalLayout({
 }: PortalLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const profile = ROLE_PROFILES[role];
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
+  const isAdmin = role === 'admin';
+  const navItems = isAdmin ? ADMIN_NAV_ITEMS : STANDARD_NAV_ITEMS;
+  const activeMeta =
+    navItems.find((n) => n.id === activeTab) ??
+    TAB_META_FALLBACK[activeTab] ??
+    navItems[0];
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -245,15 +362,20 @@ export function PortalLayout({
     setMobileMenuOpen(false);
   };
 
+  const handleSidebarLogout = () => {
+    setMobileMenuOpen(false);
+    onLogout();
+  };
+
   const renderSidebarContent = (isMobile = false) => (
     <div className="flex flex-col h-full bg-white dark:bg-[#0a1326] border-r border-slate-200/80 dark:border-slate-800/80 select-none transition-colors duration-200">
       {/* Official Brand Lockup */}
-      <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800/80">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <MiniCrestEmblem className="w-10 h-[46px] shrink-0" />
+      <div className="px-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800/80 shrink-0">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <MiniCrestEmblem className="w-9 h-[42px] shrink-0" />
             <div className="min-w-0">
-              <span className="block font-educators-wordmark text-[15px] font-bold uppercase tracking-[0.1em] text-[#0e2c62] dark:text-slate-100 leading-tight truncate">
+              <span className="block font-educators-wordmark text-[14.5px] font-bold uppercase tracking-[0.1em] text-[#0e2c62] dark:text-slate-100 leading-tight truncate">
                 {CAMPUS_INFO.brandName}
               </span>
               <p className="text-[11px] font-medium text-[#0066b3] dark:text-[#38bdf8] mt-0.5 truncate">
@@ -276,17 +398,20 @@ export function PortalLayout({
       </div>
 
       {/* Navigation List */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Portal Navigation">
-        <div className="px-3 pb-2 flex items-center justify-between">
+      <nav
+        className={`flex-1 overflow-y-auto px-3 ${isAdmin ? 'py-3 space-y-0.5' : 'py-4 space-y-1'}`}
+        aria-label="Portal Navigation"
+      >
+        <div className="px-3 pb-1.5 flex items-center justify-between">
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-            Workspace
+            {isAdmin ? 'Principal Admin' : 'Workspace'}
           </span>
           <span className="text-[10.5px] font-mono-code text-slate-400 dark:text-slate-500">
             {CAMPUS_INFO.campusCode}
           </span>
         </div>
 
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
@@ -295,7 +420,9 @@ export function PortalLayout({
               type="button"
               onClick={() => handleSelectNav(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors duration-150 ${
+              className={`group relative w-full flex items-center gap-3 px-3 ${
+                isAdmin ? 'py-2' : 'py-2.5'
+              } rounded-xl text-left transition-colors duration-150 cursor-pointer ${
                 isActive
                   ? 'text-white keep-white'
                   : 'text-slate-600 dark:text-slate-300 hover:text-[#0e2c62] dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/55'
@@ -310,14 +437,14 @@ export function PortalLayout({
               )}
 
               <Icon
-                className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-colors ${
+                className={`relative z-10 w-[17px] h-[17px] shrink-0 transition-colors ${
                   isActive
                     ? 'text-white'
                     : 'text-slate-400 dark:text-slate-500 group-hover:text-[#0066b3] dark:group-hover:text-[#38bdf8]'
                 }`}
               />
 
-              <span className="relative z-10 flex-1 text-[13.5px] font-medium truncate">
+              <span className="relative z-10 flex-1 text-[13px] font-medium truncate">
                 {item.label}
               </span>
 
@@ -337,15 +464,29 @@ export function PortalLayout({
             </button>
           );
         })}
+
+        {/* Crisp Horizontal Divider + Logout directly below Admin's 9 items */}
+        {isAdmin && (
+          <div className="pt-2.5 mt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">
+            <button
+              type="button"
+              onClick={handleSidebarLogout}
+              className="group w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-500/10 transition-colors duration-150 cursor-pointer"
+            >
+              <LogOut className="w-[17px] h-[17px] shrink-0 text-slate-400 dark:text-slate-500 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors" />
+              <span className="text-[13px] font-medium">Logout</span>
+            </button>
+          </div>
+        )}
       </nav>
 
-      {/* Active Profile & Role Switcher Footer */}
-      <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800/80 space-y-3 bg-slate-50/70 dark:bg-[#070f20]">
-        {/* Active Profile Card */}
-        <div className="rounded-xl p-3 bg-white dark:bg-[#0d182e] border border-slate-200/80 dark:border-slate-800/80">
+      {/* Active Profile, Role Switcher & Footer */}
+      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 space-y-2.5 bg-slate-50/70 dark:bg-[#070f20] shrink-0">
+        {/* Compact Active Profile Card */}
+        <div className="rounded-xl px-2.5 py-2 bg-white dark:bg-[#0d182e] border border-slate-200/80 dark:border-slate-800/80">
           <div className="flex items-center gap-2.5">
             <div
-              className="keep-white w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0"
+              className="keep-white w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
               style={{
                 background: `linear-gradient(135deg, ${profile.accentFrom}, ${profile.accentTo})`,
               }}
@@ -359,16 +500,16 @@ export function PortalLayout({
                 </p>
                 <ShieldCheck className="w-3.5 h-3.5 text-[#00a98d] shrink-0" />
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
                 {profile.gradeOrDept}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Interactive 4-Role Switcher */}
-        <div className="space-y-1.5">
-          <span className="block px-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+        {/* Interactive Compact 4-Role Switcher */}
+        <div className="space-y-1">
+          <span className="block px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
             Switch Portal Role
           </span>
 
@@ -386,7 +527,7 @@ export function PortalLayout({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => onChangeRole(opt.id)}
-                  className={`relative flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
+                  className={`relative flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
                     selected
                       ? 'text-[#0e2c62] dark:text-slate-100 font-semibold'
                       : 'text-slate-600 dark:text-slate-400 hover:text-[#0e2c62] dark:hover:text-slate-200'
@@ -464,7 +605,7 @@ export function PortalLayout({
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5">
                   <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0e2c62] dark:text-slate-100 truncate">
-                    {currentNav.label}
+                    {activeMeta.label}
                   </h1>
                   <span
                     className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${ROLE_BADGE_CLASSES[role]}`}
@@ -473,7 +614,7 @@ export function PortalLayout({
                   </span>
                 </div>
                 <p className="hidden md:block text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {currentNav.shortDesc}
+                  {activeMeta.shortDesc}
                 </p>
               </div>
             </div>

@@ -6,7 +6,12 @@ export type PortalTab =
   | 'attendance'
   | 'fees'
   | 'campus'
-  | 'assistant';
+  | 'assistant'
+  | 'admin-students'
+  | 'admin-teachers'
+  | 'admin-classes'
+  | 'admin-announcements'
+  | 'admin-settings';
 
 export interface RoleProfile {
   role: UserRole;
