@@ -1,29 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Award,
-  Building2,
-  CalendarCheck2,
   CheckCircle2,
-  Eye,
-  GraduationCap,
+  ChevronDown,
   KeyRound,
   Mail,
   Phone,
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
-  Trash2,
   User,
-  UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
   INITIAL_ADMIN_STUDENTS,
-  SINGLE_CAMPUS_META,
   type AdminStudentRecord,
   type AdminSubjectScore,
 } from '../../../data/adminDirectoryData';
@@ -32,22 +24,35 @@ import { StudentProfileModal } from './StudentProfileModal';
 const STORAGE_KEY = 'educators_admin_students_v1';
 const MOTION_EASE = [0.22, 1, 0.36, 1] as const;
 
-const GRADE_OPTIONS = ['Grade 10', 'Grade 9', 'Grade 8', 'Grade 7', 'Grade 6'] as const;
-const STATUS_OPTIONS = ['All', 'Active', 'Probation', 'New'] as const;
+const CLASS_FILTER_OPTIONS = [
+  'All Classes',
+  'Grade 10',
+  'Grade 9',
+  'Grade 8',
+  'Grade 7',
+] as const;
+
+const STATUS_FILTER_OPTIONS = [
+  'All Statuses',
+  'Active',
+  'Fee Due',
+  'Probation',
+  'New',
+] as const;
+
+const ENROLL_GRADE_OPTIONS = ['Grade 10', 'Grade 9', 'Grade 8', 'Grade 7'] as const;
 
 const DEFAULT_SECTION_BY_GRADE: Record<string, string> = {
   'Grade 10': 'Emerald',
   'Grade 9': 'Sapphire',
   'Grade 8': 'Pearl',
   'Grade 7': 'Topaz',
-  'Grade 6': 'Ruby',
 };
 
 interface ToastState {
   id: number;
   message: string;
   detail?: string;
-  undoStudent?: AdminStudentRecord;
 }
 
 function loadStoredStudents(): AdminStudentRecord[] {
@@ -65,14 +70,13 @@ function loadStoredStudents(): AdminStudentRecord[] {
   }
 }
 
-function getNextRollNo(students: AdminStudentRecord[]): string {
+function getNextAdmissionId(students: AdminStudentRecord[]): string {
   const maxNum = students.reduce((highest, stu) => {
     const match = stu.rollNo.match(/(\d+)$/);
     const num = match ? parseInt(match[1], 10) : 840;
     return Number.isNaN(num) ? highest : Math.max(highest, num);
   }, 889);
-  const next = maxNum + 3;
-  return `EDU-26-${String(next).padStart(4, '0')}`;
+  return `EDU-26-${String(maxNum + 3).padStart(4, '0')}`;
 }
 
 function suggestStudentEmail(fullName: string): string {
@@ -136,53 +140,34 @@ function buildStarterSubjects(grade: string): AdminSubjectScore[] {
   }));
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'ST';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function getScoreBadgeClasses(pct: number): string {
-  if (pct >= 90) {
-    return 'bg-[#00a98d]/12 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]';
-  }
-  if (pct >= 80) {
-    return 'bg-[#0066b3]/12 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]';
-  }
-  if (pct >= 70) {
-    return 'bg-[#fec907]/20 text-amber-800 dark:bg-[#fec907]/15 dark:text-[#fec907]';
-  }
-  return 'bg-rose-500/12 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
-}
-
-function getStatusBadgeClasses(status: AdminStudentRecord['status']): string {
+function getStatusPillClasses(status: string): string {
   if (status === 'Active') {
-    return 'border-[#00a98d]/25 bg-[#00a98d]/12 text-[#008972] dark:border-[#00a98d]/30 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]';
+    return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
   }
-  if (status === 'Probation') {
-    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/20 dark:text-rose-300';
+  if (status === 'Fee Due' || status === 'Probation') {
+    return 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
   }
-  return 'border-[#0066b3]/25 bg-[#0066b3]/12 text-[#0066b3] dark:border-[#0066b3]/30 dark:bg-[#0066b3]/20 dark:text-[#60b0f4]';
+  return 'bg-indigo-50 text-[#4857a8] dark:bg-indigo-500/15 dark:text-indigo-300';
 }
 
 export const AdminStudentsPage: React.FC = () => {
   const [students, setStudents] = useState<AdminStudentRecord[]>(loadStoredStudents);
   const [selectedStudent, setSelectedStudent] = useState<AdminStudentRecord | null>(null);
 
-  // Filters
-  const [searchQuery, setSearchQuery] = useState('');
-  const [gradeFilter, setGradeFilter] = useState<string>('All');
-  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All');
+  // Filter dropdowns
+  const [classFilter, setClassFilter] = useState<string>('All Classes');
+  const [statusFilter, setStatusFilter] = useState<string>('All Statuses');
 
-  // Enrollment Panel State
-  const [showEnrollPanel, setShowEnrollPanel] = useState(false);
+  // Add New Student Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [grade, setGrade] = useState<string>('Grade 10');
   const [section, setSection] = useState('Emerald');
   const [sectionTouched, setSectionTouched] = useState(false);
-  const [rollNo, setRollNo] = useState(() => getNextRollNo(loadStoredStudents()));
-  const [rollNoTouched, setRollNoTouched] = useState(false);
+  const [admissionId, setAdmissionId] = useState(() =>
+    getNextAdmissionId(loadStoredStudents())
+  );
+  const [admissionIdTouched, setAdmissionIdTouched] = useState(false);
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
   const [password, setPassword] = useState(() => generateStudentPassword());
@@ -190,74 +175,69 @@ export const AdminStudentsPage: React.FC = () => {
   const [guardianPhone, setGuardianPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Toast State
+  // Toast Notification State
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Persist to localStorage safely
+  // Persist to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
     } catch {
-      // Ignore quota / storage errors silently
+      // Ignore storage quota errors
     }
   }, [students]);
 
-  // Keep auto-suggested rollNo synced if user hasn't manually edited it
+  // Keep auto-suggested Admission ID fresh
   useEffect(() => {
-    if (!rollNoTouched) {
-      setRollNo(getNextRollNo(students));
+    if (!admissionIdTouched) {
+      setAdmissionId(getNextAdmissionId(students));
     }
-  }, [students, rollNoTouched]);
+  }, [students, admissionIdTouched]);
+
+  // Modal Escape key + body scroll lock
+  useEffect(() => {
+    if (!isAddModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsAddModalOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAddModalOpen]);
 
   // Auto-dismiss toast
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
-    }, 5000);
+    }, 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const showToast = (message: string, detail?: string, undoStudent?: AdminStudentRecord) => {
-    setToast({ id: Date.now(), message, detail, undoStudent });
-  };
-
-  // KPI Metrics
-  const kpis = useMemo(() => {
-    const total = students.length;
-    const active = students.filter((s) => s.status === 'Active').length;
-    const newCount = students.filter((s) => s.status === 'New').length;
-    const probationCount = students.filter((s) => s.status === 'Probation').length;
-    const avgAcademic =
-      total > 0 ? students.reduce((sum, s) => sum + s.overallPct, 0) / total : 0;
-    const avgAttendance =
-      total > 0 ? students.reduce((sum, s) => sum + s.attendanceRate, 0) / total : 0;
-
-    return {
-      total,
-      active,
-      newCount,
-      probationCount,
-      avgAcademic,
-      avgAttendance,
-    };
-  }, [students]);
-
-  // Filtered Students
   const filteredStudents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return students.filter((stu) => {
-      if (gradeFilter !== 'All' && stu.grade !== gradeFilter) return false;
-      if (statusFilter !== 'All' && stu.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        stu.name.toLowerCase().includes(q) ||
-        stu.rollNo.toLowerCase().includes(q) ||
-        stu.email.toLowerCase().includes(q) ||
-        stu.guardianName.toLowerCase().includes(q)
-      );
+      if (classFilter !== 'All Classes' && stu.grade !== classFilter) {
+        return false;
+      }
+      if (statusFilter !== 'All Statuses') {
+        if (statusFilter === 'Fee Due') {
+          return (stu.status as string) === 'Fee Due';
+        }
+        if (stu.status !== statusFilter) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [students, searchQuery, gradeFilter, statusFilter]);
+  }, [students, classFilter, statusFilter]);
 
   const handleNameChange = (value: string) => {
     setFullName(value);
@@ -279,8 +259,8 @@ export const AdminStudentsPage: React.FC = () => {
     setGrade('Grade 10');
     setSection('Emerald');
     setSectionTouched(false);
-    setRollNo(getNextRollNo(nextList));
-    setRollNoTouched(false);
+    setAdmissionId(getNextAdmissionId(nextList));
+    setAdmissionIdTouched(false);
     setEmail('');
     setEmailTouched(false);
     setPassword(generateStudentPassword());
@@ -289,11 +269,21 @@ export const AdminStudentsPage: React.FC = () => {
     setFormError(null);
   };
 
+  const handleOpenAddModal = () => {
+    resetForm(students);
+    setIsAddModalOpen(true);
+  };
+
+  const handleCloseAddModal = () => {
+    setIsAddModalOpen(false);
+    setFormError(null);
+  };
+
   const handleEnrollSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmedName = fullName.trim();
     const trimmedSection = section.trim();
-    const trimmedRoll = rollNo.trim().toUpperCase();
+    const trimmedId = admissionId.trim().toUpperCase();
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
     const trimmedGuardian = guardianName.trim();
@@ -302,13 +292,13 @@ export const AdminStudentsPage: React.FC = () => {
     if (
       !trimmedName ||
       !trimmedSection ||
-      !trimmedRoll ||
+      !trimmedId ||
       !trimmedEmail ||
       !trimmedPassword ||
       !trimmedGuardian ||
       !trimmedPhone
     ) {
-      setFormError('Please fill in all required student, credential, and guardian fields.');
+      setFormError('Please complete all required student, credential, and guardian fields.');
       return;
     }
 
@@ -322,16 +312,12 @@ export const AdminStudentsPage: React.FC = () => {
       return;
     }
 
-    const duplicateRoll = students.some(
-      (s) => s.rollNo.toLowerCase() === trimmedRoll.toLowerCase()
-    );
-    if (duplicateRoll) {
-      setFormError(`Roll number ${trimmedRoll} is already assigned to another student.`);
+    if (students.some((s) => s.rollNo.toLowerCase() === trimmedId.toLowerCase())) {
+      setFormError(`Admission ID ${trimmedId} is already assigned to another student.`);
       return;
     }
 
-    const duplicateEmail = students.some((s) => s.email.toLowerCase() === trimmedEmail);
-    if (duplicateEmail) {
+    if (students.some((s) => s.email.toLowerCase() === trimmedEmail)) {
       setFormError(`Email ${trimmedEmail} is already assigned to another student.`);
       return;
     }
@@ -346,7 +332,7 @@ export const AdminStudentsPage: React.FC = () => {
 
     const newStudent: AdminStudentRecord = {
       id: `stu-${Date.now()}`,
-      rollNo: trimmedRoll,
+      rollNo: trimmedId,
       name: trimmedName,
       grade,
       section: trimmedSection,
@@ -363,471 +349,119 @@ export const AdminStudentsPage: React.FC = () => {
     const nextStudents = [newStudent, ...students];
     setStudents(nextStudents);
     resetForm(nextStudents);
-    setShowEnrollPanel(false);
-    showToast(
-      `${newStudent.name} enrolled successfully`,
-      `${newStudent.rollNo} · ${newStudent.email}`
-    );
-  };
-
-  const handleRemoveStudent = (
-    event: React.MouseEvent,
-    studentToRemove: AdminStudentRecord
-  ) => {
-    event.stopPropagation();
-    setStudents((prev) => prev.filter((s) => s.id !== studentToRemove.id));
-    if (selectedStudent?.id === studentToRemove.id) {
-      setSelectedStudent(null);
-    }
-    showToast(
-      `Removed ${studentToRemove.name}`,
-      `${studentToRemove.rollNo} removed from campus directory`,
-      studentToRemove
-    );
-  };
-
-  const handleUndoRemove = (studentToRestore: AdminStudentRecord) => {
-    setStudents((prev) => {
-      if (prev.some((s) => s.id === studentToRestore.id)) return prev;
-      return [studentToRestore, ...prev];
+    setIsAddModalOpen(false);
+    setToast({
+      id: Date.now(),
+      message: `${newStudent.name} enrolled`,
+      detail: `${newStudent.rollNo} · ${newStudent.email}`,
     });
-    setToast(null);
   };
 
   const hasActiveFilters =
-    searchQuery.trim() !== '' || gradeFilter !== 'All' || statusFilter !== 'All';
+    classFilter !== 'All Classes' || statusFilter !== 'All Statuses';
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Clean Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#00a98d]/25 bg-[#00a98d]/10 px-3 py-1 text-[11px] font-semibold text-[#008972] dark:border-[#00a98d]/30 dark:bg-[#00a98d]/15 dark:text-[#2dd4bf]">
-            <Building2 className="h-3.5 w-3.5" />
-            <span>{SINGLE_CAMPUS_META.campusName}</span>
-            <span aria-hidden="true">·</span>
-            <span>{SINGLE_CAMPUS_META.session}</span>
-          </div>
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Students Management
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Enroll students, assign campus portal credentials, and inspect subject-level academic records.
+            Manage student admissions, enrollment records, and guardian profiles.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => {
-            setShowEnrollPanel((prev) => !prev);
-            setFormError(null);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0066b3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#005596] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a98d] focus-visible:ring-offset-2 keep-white dark:bg-[#00a98d] dark:hover:bg-[#00947b] dark:focus-visible:ring-offset-[#0b1528]"
+          onClick={handleOpenAddModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#4857a8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#3c4992] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4857a8] focus-visible:ring-offset-2 keep-white dark:focus-visible:ring-offset-[#0b1528]"
         >
-          {showEnrollPanel ? (
-            <>
-              <X className="h-4 w-4" />
-              Close Enrollment Form
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" />
-              Enroll New Student
-            </>
-          )}
+          <Plus className="h-4 w-4" />
+          <span>Add New Student</span>
         </button>
       </div>
 
-      {/* 4 Clean KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Enrolled
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]">
-              <Users className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.total}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Grades 6–10 · Al Ghafoor Campus
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Active Students
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00a98d]/12 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]">
-              <UserCheck className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.active}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {kpis.newCount} New · {kpis.probationCount} Probation
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Average Academic %
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fec907]/20 text-amber-800 dark:bg-[#fec907]/15 dark:text-[#fec907]">
-              <Award className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.avgAcademic.toFixed(1)}%
-          </p>
-          <p className="mt-1 text-xs text-[#008972] dark:text-[#2dd4bf]">
-            Campus overall subject average
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Average Attendance %
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00a98d]/12 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]">
-              <CalendarCheck2 className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.avgAttendance.toFixed(1)}%
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Term-to-date verified attendance
-          </p>
-        </div>
-      </div>
-
-      {/* Collapsible Enroll New Student Panel */}
-      <AnimatePresence initial={false}>
-        {showEnrollPanel && (
-          <motion.section
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.28, ease: MOTION_EASE }}
-            className="overflow-hidden"
-          >
-            <form
-              onSubmit={handleEnrollSubmit}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-[#0b1528]"
+      {/* Clean Filter Bar Card */}
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#0b1528]">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* All Classes Dropdown */}
+          <div className="relative">
+            <select
+              aria-label="Filter by class"
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3.5 pr-9 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-slate-600"
             >
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#00a98d]/15 dark:text-[#2dd4bf]">
-                    <UserPlus className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                      Enroll New Student
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Creates student record, official campus credentials, and baseline subject profile.
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-mono-code text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {SINGLE_CAMPUS_META.campusCode}
-                </span>
-              </div>
-
-              {formError && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
-                >
-                  {formError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {/* Full Name */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => handleNameChange(e.target.value)}
-                      placeholder="e.g. Abdullah Naveed"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Grade */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Grade <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={grade}
-                    onChange={(e) => handleGradeChange(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  >
-                    {GRADE_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Section */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Section <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={section}
-                    onChange={(e) => {
-                      setSection(e.target.value);
-                      setSectionTouched(true);
-                    }}
-                    placeholder="e.g. Emerald"
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  />
-                </div>
-
-                {/* Roll No. */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Roll No. <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={rollNo}
-                    onChange={(e) => {
-                      setRollNo(e.target.value);
-                      setRollNoTouched(true);
-                    }}
-                    placeholder="EDU-26-0892"
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 font-mono-code text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  />
-                </div>
-
-                {/* Assign Official Email */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Assign Official Email <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setEmailTouched(true);
-                      }}
-                      placeholder="name@alghafoor.educators.edu.pk"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono-code text-xs text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Assign Password with One-Click Generator */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Assign Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <div className="relative flex-1">
-                      <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Edu@8912"
-                        className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-2.5 font-mono-code text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPassword(generateStudentPassword())}
-                      title="Generate random secure password"
-                      aria-label="Generate random password"
-                      className="inline-flex h-[42px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00a98d] hover:text-[#008972] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#00a98d] dark:hover:text-[#2dd4bf]"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Gen
-                    </button>
-                  </div>
-                </div>
-
-                {/* Guardian Name */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Guardian Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={guardianName}
-                    onChange={(e) => setGuardianName(e.target.value)}
-                    placeholder="e.g. Mr. Naveed Iqbal"
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  />
-                </div>
-
-                {/* Guardian Phone */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Guardian Phone <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={guardianPhone}
-                      onChange={(e) => setGuardianPhone(e.target.value)}
-                      placeholder="e.g. 0300-8664210"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono-code text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200/80 pt-4 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetForm(students);
-                    setShowEnrollPanel(false);
-                  }}
-                  className="rounded-xl border border-slate-200/80 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#00a98d] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#00947b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a98d] keep-white"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Confirm Enrollment
-                </button>
-              </div>
-            </form>
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      {/* Toolbar: Search, Grade Filter Pills & Status Filter */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Search */}
-          <div className="relative w-full lg:max-w-sm">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, roll no., or email..."
-              aria-label="Search students"
-              className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-10 pr-9 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+              {CLASS_FILTER_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           </div>
 
-          {/* Status Filter */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Status:
-            </span>
-            {STATUS_OPTIONS.map((status) => {
-              const active = statusFilter === status;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setStatusFilter(status)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-slate-900 text-white keep-white dark:bg-slate-100 dark:text-slate-900'
-                      : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {status}
-                </button>
-              );
-            })}
+          {/* All Statuses Dropdown */}
+          <div className="relative">
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3.5 pr-9 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-slate-600"
+            >
+              {STATUS_FILTER_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setClassFilter('All Classes');
+                setStatusFilter('All Statuses');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
+          )}
         </div>
 
-        {/* Grade Filter Pills */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['All', ...GRADE_OPTIONS] as const).map((g) => {
-              const active = gradeFilter === g;
-              return (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGradeFilter(g)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-[#0066b3] text-white keep-white dark:bg-[#00a98d]'
-                      : 'border border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:border-slate-700'
-                  }`}
-                >
-                  {g}
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredStudents.length}</strong> of{' '}
-            {students.length} students
-          </span>
-        </div>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Showing {filteredStudents.length}{' '}
+          {filteredStudents.length === 1 ? 'record' : 'records'}
+        </p>
       </div>
 
-      {/* Responsive Students Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
+      {/* Clean Minimal Table Card */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-[#0b1528]">
         {filteredStudents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-500">
-              <GraduationCap className="h-6 w-6" />
+              <Users className="h-6 w-6" />
             </div>
-            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-              No matching students found
+            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              No student records found
             </h3>
             <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              Adjust your search terms or clear active grade and status filters to view all enrolled students.
+              Adjust your class or status filters to view matching admissions.
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={() => {
-                  setSearchQuery('');
-                  setGradeFilter('All');
-                  setStatusFilter('All');
+                  setClassFilter('All Classes');
+                  setStatusFilter('All Statuses');
                 }}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00a98d] hover:text-[#008972] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-[#4857a8] hover:text-[#4857a8] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-400 dark:hover:text-indigo-300"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Filters
@@ -836,118 +470,79 @@ export const AdminStudentsPage: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left">
+            <table className="w-full min-w-[780px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
-                  <th className="px-5 py-3.5">Student</th>
-                  <th className="px-4 py-3.5">Roll No.</th>
-                  <th className="px-4 py-3.5">Grade &amp; Section</th>
-                  <th className="px-4 py-3.5">Assigned Email</th>
-                  <th className="px-4 py-3.5">Overall %</th>
-                  <th className="px-4 py-3.5">Attendance</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                <tr className="border-b border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50">
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Admission ID
+                  </th>
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Student Name
+                  </th>
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Class / Section
+                  </th>
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Guardian &amp; Contact
+                  </th>
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Attendance
+                  </th>
+                  <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Status
+                  </th>
+                  <th className="px-6 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Actions
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {filteredStudents.map((student) => (
                   <tr
                     key={student.id}
                     onClick={() => setSelectedStudent(student)}
-                    className="group cursor-pointer transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-900/45"
+                    className="cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                   >
-                    {/* Student Name + Guardian */}
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0066b3] to-[#00a98d] text-xs font-bold text-white shadow-xs keep-white">
-                          {getInitials(student.name)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#0066b3] dark:text-slate-100 dark:group-hover:text-[#2dd4bf]">
-                            {student.name}
-                          </p>
-                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                            {student.guardianName}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Roll No */}
-                    <td className="px-4 py-3.5 font-mono-code text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <td className="whitespace-nowrap px-6 py-4 font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
                       {student.rollNo}
                     </td>
-
-                    {/* Grade & Section */}
-                    <td className="px-4 py-3.5">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        {student.grade}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {student.section}
-                      </p>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {student.name}
                     </td>
-
-                    {/* Assigned Email */}
-                    <td className="px-4 py-3.5">
-                      <span className="block max-w-[230px] truncate font-mono-code text-xs text-slate-600 dark:text-slate-300">
-                        {student.email}
+                    <td className="whitespace-nowrap px-6 py-4">
+                      <span className="inline-flex items-center rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-[#4857a8] dark:bg-indigo-500/15 dark:text-indigo-300">
+                        {student.grade} · {student.section}
                       </span>
                     </td>
-
-                    {/* Overall % */}
-                    <td className="px-4 py-3.5">
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
+                      <span>{student.guardianName}</span>{' '}
+                      <span className="text-slate-400 dark:text-slate-500">
+                        ({student.guardianPhone})
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm font-medium tabular-nums text-slate-800 dark:text-slate-200">
+                      {student.attendanceRate.toFixed(1)}%
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4">
                       <span
-                        className={`inline-flex items-center rounded-lg px-2.5 py-1 font-mono-code text-xs font-bold ${getScoreBadgeClasses(
-                          student.overallPct
-                        )}`}
-                      >
-                        {student.overallPct.toFixed(1)}%
-                      </span>
-                    </td>
-
-                    {/* Attendance % */}
-                    <td className="px-4 py-3.5">
-                      <span className="font-mono-code text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        {student.attendanceRate.toFixed(1)}%
-                      </span>
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClasses(
+                        className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold ${getStatusPillClasses(
                           student.status
                         )}`}
                       >
                         {student.status}
                       </span>
                     </td>
-
-                    {/* Actions */}
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedStudent(student);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#0066b3] hover:text-[#0066b3] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#00a98d] dark:hover:text-[#2dd4bf]"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View Profile
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleRemoveStudent(e, student)}
-                          title={`Remove ${student.name}`}
-                          aria-label={`Remove ${student.name}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                    <td className="whitespace-nowrap px-6 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedStudent(student);
+                        }}
+                        className="text-xs font-semibold text-[#4857a8] transition-colors hover:text-[#354185] focus:outline-none focus-visible:underline dark:text-indigo-400 dark:hover:text-indigo-300"
+                      >
+                        View Profile
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -957,39 +552,272 @@ export const AdminStudentsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Confirmation Toast */}
+      {/* Add New Student Modal */}
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-student-modal-title"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={handleCloseAddModal}
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm"
+              aria-hidden="true"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.24, ease: MOTION_EASE }}
+              className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0b1528]"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-5 dark:border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-[#4857a8] dark:bg-indigo-500/15 dark:text-indigo-300">
+                    <UserPlus className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2
+                      id="add-student-modal-title"
+                      className="text-base font-bold text-slate-900 dark:text-slate-50"
+                    >
+                      Add New Student
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Enroll a student and provision their campus portal credentials.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCloseAddModal}
+                  aria-label="Close modal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Modal Body / Form */}
+              <form
+                onSubmit={handleEnrollSubmit}
+                className="flex flex-1 flex-col overflow-hidden"
+              >
+                <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-rose-500/25 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+                    >
+                      {formError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {/* Full Name */}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Full Name <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => handleNameChange(e.target.value)}
+                          placeholder="e.g. Abdullah Naveed"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Class / Grade */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Class <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={grade}
+                        onChange={(e) => handleGradeChange(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      >
+                        {ENROLL_GRADE_OPTIONS.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Section */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Section <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={section}
+                        onChange={(e) => {
+                          setSection(e.target.value);
+                          setSectionTouched(true);
+                        }}
+                        placeholder="e.g. Emerald"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Admission ID */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Admission ID <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={admissionId}
+                        onChange={(e) => {
+                          setAdmissionId(e.target.value);
+                          setAdmissionIdTouched(true);
+                        }}
+                        placeholder="EDU-26-0892"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 font-mono text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Assign Password with Generator */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Assign Password <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Edu@8912"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-2.5 font-mono text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPassword(generateStudentPassword())}
+                          title="Generate random password"
+                          className="inline-flex h-[42px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#4857a8] hover:text-[#4857a8] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-400 dark:hover:text-indigo-300"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Gen
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Assign Official Email */}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Assign Official Email <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="email"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            setEmailTouched(true);
+                          }}
+                          placeholder="name@alghafoor.educators.edu.pk"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono text-xs text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Guardian Name */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Guardian Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={guardianName}
+                        onChange={(e) => setGuardianName(e.target.value)}
+                        placeholder="e.g. Mr. Naveed Iqbal"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Guardian Contact */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Guardian Contact <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={guardianPhone}
+                          onChange={(e) => setGuardianPhone(e.target.value)}
+                          placeholder="e.g. 0300-8664210"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-slate-800 dark:bg-slate-900/40">
+                  <button
+                    type="button"
+                    onClick={handleCloseAddModal}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4857a8] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#3c4992] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4857a8] keep-white"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Enroll Student
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Subtle Toast Notification */}
       <AnimatePresence>
         {toast && (
           <motion.div
             key={toast.id}
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.22, ease: MOTION_EASE }}
-            className="fixed bottom-5 right-5 z-40 flex max-w-md items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xl dark:border-slate-700 dark:bg-[#0b1528]"
+            className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xl dark:border-slate-700 dark:bg-[#0f1c33]"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#00a98d]/15 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]">
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {toast.message}
               </p>
               {toast.detail && (
-                <p className="truncate font-mono-code text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   {toast.detail}
                 </p>
               )}
             </div>
-            {toast.undoStudent && (
-              <button
-                type="button"
-                onClick={() => handleUndoRemove(toast.undoStudent!)}
-                className="rounded-lg bg-[#0066b3]/10 px-2.5 py-1 text-xs font-semibold text-[#0066b3] transition-colors hover:bg-[#0066b3]/20 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]"
-              >
-                Undo
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setToast(null)}

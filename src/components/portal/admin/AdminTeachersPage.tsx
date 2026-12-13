@@ -1,29 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  BookOpen,
   Briefcase,
-  Building2,
   CheckCircle2,
-  Clock,
-  GraduationCap,
   KeyRound,
-  Layers,
   Mail,
   Phone,
   Plus,
   RefreshCw,
-  RotateCcw,
-  Search,
   User,
-  UserCheck,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import {
   INITIAL_ADMIN_TEACHERS,
-  SINGLE_CAMPUS_META,
   type AdminTeacherRecord,
   type TeacherCourseDetail,
 } from '../../../data/adminDirectoryData';
@@ -94,12 +84,25 @@ function generateFacultyPassword(): string {
   return `Fac@${digits}${suffix}`;
 }
 
-function getInitials(name: string): string {
-  const cleaned = name.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.|Prof\.)\s*/i, '').trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'FC';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+function getPrimarySubjectLabel(teacher: AdminTeacherRecord): string {
+  const firstCourseTitle = teacher.courses[0]?.title;
+  if (!firstCourseTitle) return teacher.designation;
+  const cleaned = firstCourseTitle
+    .split('—')[0]
+    .replace(/\(.*?\)/g, '')
+    .trim();
+  return cleaned || teacher.designation;
+}
+
+function getAssignedSectionsLabel(teacher: AdminTeacherRecord): string {
+  const uniqueSections = Array.from(
+    new Set(teacher.courses.map((c) => c.grade).filter(Boolean))
+  );
+  return uniqueSections.length > 0 ? uniqueSections.join(', ') : 'Unassigned';
+}
+
+function getTotalWeeklyHours(teacher: AdminTeacherRecord): number {
+  return teacher.courses.reduce((sum, c) => sum + c.weeklyHours, 0);
 }
 
 function buildStarterCourse(
@@ -148,19 +151,15 @@ export const AdminTeachersPage: React.FC = () => {
   const [teachers, setTeachers] = useState<AdminTeacherRecord[]>(loadStoredTeachers);
   const [selectedTeacher, setSelectedTeacher] = useState<AdminTeacherRecord | null>(null);
 
-  // Toolbar Filters
-  const [searchQuery, setSearchQuery] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState<string>('All');
-
-  // Collapsible Enroll New Teacher Form State
-  const [showEnrollPanel, setShowEnrollPanel] = useState(false);
+  // Onboard Teacher Modal State
+  const [isOnboardModalOpen, setIsOnboardModalOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [designation, setDesignation] = useState('');
   const [department, setDepartment] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [courseCode, setCourseCode] = useState('');
   const [courseTitle, setCourseTitle] = useState('');
-  const [courseGrade, setCourseGrade] = useState('Grade 9 Sapphire');
-  const [weeklyHours, setWeeklyHours] = useState('6');
+  const [courseGrade, setCourseGrade] = useState('Grade 10 Emerald');
+  const [weeklyHours, setWeeklyHours] = useState('18');
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
   const [password, setPassword] = useState(() => generateFacultyPassword());
@@ -170,7 +169,7 @@ export const AdminTeachersPage: React.FC = () => {
   // Toast State
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Persist to localStorage safely
+  // Persist to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(teachers));
@@ -179,12 +178,31 @@ export const AdminTeachersPage: React.FC = () => {
     }
   }, [teachers]);
 
-  // Keep selectedTeacher synchronized if status changes while modal could re-open
+  // Keep open modal synced with teacher state updates
   useEffect(() => {
     if (!selectedTeacher) return;
     const latest = teachers.find((t) => t.id === selectedTeacher.id) ?? null;
     setSelectedTeacher(latest);
   }, [teachers, selectedTeacher?.id]);
+
+  // Onboard Modal Escape key + scroll lock
+  useEffect(() => {
+    if (!isOnboardModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOnboardModalOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOnboardModalOpen]);
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -194,59 +212,6 @@ export const AdminTeachersPage: React.FC = () => {
     }, 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
-
-  const showToast = (message: string, detail?: string) => {
-    setToast({ id: Date.now(), message, detail });
-  };
-
-  // Unique departments for pills & KPI
-  const departments = useMemo(() => {
-    const unique = Array.from(new Set(teachers.map((t) => t.department)));
-    return unique;
-  }, [teachers]);
-
-  // KPI Metrics
-  const kpis = useMemo(() => {
-    const totalFaculty = teachers.length;
-    const activeFaculty = teachers.filter((t) => t.status === 'Active').length;
-    const onLeaveFaculty = totalFaculty - activeFaculty;
-    const totalCourses = teachers.reduce((sum, t) => sum + t.courses.length, 0);
-    const totalWeeklyHours = teachers.reduce(
-      (sum, t) => sum + t.courses.reduce((cSum, c) => cSum + c.weeklyHours, 0),
-      0
-    );
-
-    return {
-      totalFaculty,
-      activeFaculty,
-      onLeaveFaculty,
-      totalCourses,
-      totalWeeklyHours,
-      departmentCount: departments.length,
-    };
-  }, [teachers, departments]);
-
-  // Filtered Teachers
-  const filteredTeachers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return teachers.filter((tch) => {
-      if (departmentFilter !== 'All' && tch.department !== departmentFilter) return false;
-      if (!q) return true;
-      const matchesCourse = tch.courses.some(
-        (c) =>
-          c.code.toLowerCase().includes(q) ||
-          c.title.toLowerCase().includes(q) ||
-          c.grade.toLowerCase().includes(q)
-      );
-      return (
-        tch.name.toLowerCase().includes(q) ||
-        tch.facultyId.toLowerCase().includes(q) ||
-        tch.email.toLowerCase().includes(q) ||
-        tch.designation.toLowerCase().includes(q) ||
-        matchesCourse
-      );
-    });
-  }, [teachers, searchQuery, departmentFilter]);
 
   const handleNameChange = (value: string) => {
     setFullName(value);
@@ -262,8 +227,8 @@ export const AdminTeachersPage: React.FC = () => {
     setDepartment(DEPARTMENT_OPTIONS[0]);
     setCourseCode('');
     setCourseTitle('');
-    setCourseGrade('Grade 9 Sapphire');
-    setWeeklyHours('6');
+    setCourseGrade('Grade 10 Emerald');
+    setWeeklyHours('18');
     setEmail('');
     setEmailTouched(false);
     setPassword(generateFacultyPassword());
@@ -271,7 +236,17 @@ export const AdminTeachersPage: React.FC = () => {
     setFormError(null);
   };
 
-  const handleEnrollSubmit = (event: React.FormEvent) => {
+  const handleOpenOnboardModal = () => {
+    resetForm();
+    setIsOnboardModalOpen(true);
+  };
+
+  const handleCloseOnboardModal = () => {
+    setIsOnboardModalOpen(false);
+    setFormError(null);
+  };
+
+  const handleOnboardSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmedName = fullName.trim();
     const trimmedDesignation = designation.trim();
@@ -282,7 +257,7 @@ export const AdminTeachersPage: React.FC = () => {
     const parsedHours = parseInt(weeklyHours, 10);
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
-    const trimmedPhone = phone.trim();
+    const trimmedPhone = phone.trim() || '0300-7410000';
 
     if (
       !trimmedName ||
@@ -292,15 +267,14 @@ export const AdminTeachersPage: React.FC = () => {
       !trimmedTitle ||
       !trimmedGrade ||
       !trimmedEmail ||
-      !trimmedPassword ||
-      !trimmedPhone
+      !trimmedPassword
     ) {
-      setFormError('Please fill in all required faculty, course, and credential fields.');
+      setFormError('Please complete all required faculty, course, and credential fields.');
       return;
     }
 
-    if (Number.isNaN(parsedHours) || parsedHours < 1 || parsedHours > 30) {
-      setFormError('Weekly hours must be a number between 1 and 30.');
+    if (Number.isNaN(parsedHours) || parsedHours < 1 || parsedHours > 40) {
+      setFormError('Weekly hours must be a number between 1 and 40.');
       return;
     }
 
@@ -314,8 +288,7 @@ export const AdminTeachersPage: React.FC = () => {
       return;
     }
 
-    const duplicateEmail = teachers.some((t) => t.email.toLowerCase() === trimmedEmail);
-    if (duplicateEmail) {
+    if (teachers.some((t) => t.email.toLowerCase() === trimmedEmail)) {
       setFormError(`Email ${trimmedEmail} is already assigned to another faculty member.`);
       return;
     }
@@ -336,18 +309,15 @@ export const AdminTeachersPage: React.FC = () => {
 
     setTeachers((prev) => [newTeacher, ...prev]);
     resetForm();
-    setShowEnrollPanel(false);
-    showToast(
-      `${newTeacher.name} added to faculty`,
-      `${newTeacher.facultyId} · ${trimmedCode} (${trimmedGrade})`
-    );
+    setIsOnboardModalOpen(false);
+    setToast({
+      id: Date.now(),
+      message: `${newTeacher.name} onboarded`,
+      detail: `${newTeacher.facultyId} · ${trimmedCode} (${parsedHours} hrs/wk)`,
+    });
   };
 
-  const handleToggleStatus = (
-    event: React.MouseEvent,
-    teacher: AdminTeacherRecord
-  ) => {
-    event.stopPropagation();
+  const handleToggleStatus = (teacher: AdminTeacherRecord) => {
     const nextStatus: AdminTeacherRecord['status'] =
       teacher.status === 'Active' ? 'On Leave' : 'Active';
 
@@ -356,594 +326,402 @@ export const AdminTeachersPage: React.FC = () => {
         item.id === teacher.id ? { ...item, status: nextStatus } : item
       )
     );
-    showToast(
-      `Status updated for ${teacher.name}`,
-      `${teacher.facultyId} marked as ${nextStatus}`
-    );
+    setToast({
+      id: Date.now(),
+      message: `${teacher.name} marked as ${nextStatus}`,
+      detail: teacher.facultyId,
+    });
   };
-
-  const hasActiveFilters = searchQuery.trim() !== '' || departmentFilter !== 'All';
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Clean Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0066b3]/25 bg-[#0066b3]/10 px-3 py-1 text-[11px] font-semibold text-[#0066b3] dark:border-[#00a98d]/30 dark:bg-[#00a98d]/15 dark:text-[#2dd4bf]">
-            <Building2 className="h-3.5 w-3.5" />
-            <span>{SINGLE_CAMPUS_META.campusName}</span>
-            <span aria-hidden="true">·</span>
-            <span>{SINGLE_CAMPUS_META.session}</span>
-          </div>
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Teachers Management
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Onboard faculty members, manage active duty status, and audit course outlines &amp; curriculum content.
+            Faculty directory, subject assignments, and weekly teaching workload.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => {
-            setShowEnrollPanel((prev) => !prev);
-            setFormError(null);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0066b3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#005596] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a98d] focus-visible:ring-offset-2 keep-white dark:bg-[#00a98d] dark:hover:bg-[#00947b] dark:focus-visible:ring-offset-[#0b1528]"
+          onClick={handleOpenOnboardModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#4857a8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#3c4992] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4857a8] focus-visible:ring-offset-2 keep-white dark:focus-visible:ring-offset-[#0b1528]"
         >
-          {showEnrollPanel ? (
-            <>
-              <X className="h-4 w-4" />
-              Close Enrollment Form
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" />
-              Enroll New Teacher
-            </>
-          )}
+          <Plus className="h-4 w-4" />
+          <span>Onboard Teacher</span>
         </button>
       </div>
 
-      {/* 4 Clean KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Faculty
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]">
-              <Users className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.totalFaculty}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Verified Al Ghafoor teaching staff
-          </p>
-        </div>
+      {/* Clean 3-Column Teacher Card Grid */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {teachers.map((teacher) => {
+          const isActive = teacher.status === 'Active';
+          const primarySubject = getPrimarySubjectLabel(teacher);
+          const assignedSections = getAssignedSectionsLabel(teacher);
+          const totalWeeklyHours = getTotalWeeklyHours(teacher);
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Active Faculty
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00a98d]/12 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]">
-              <UserCheck className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.activeFaculty}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {kpis.onLeaveFaculty === 0
-              ? '100% on campus duty'
-              : `${kpis.onLeaveFaculty} currently on leave`}
-          </p>
-        </div>
+          return (
+            <div
+              key={teacher.id}
+              className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all hover:border-slate-300/90 hover:shadow-md dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-slate-700"
+            >
+              <div>
+                {/* Top Row: Faculty ID + Clickable Status Pill */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-medium text-slate-400 dark:text-slate-500">
+                    {teacher.facultyId}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStatus(teacher)}
+                    title="Click to toggle status"
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
+                        : 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25'
+                    }`}
+                  >
+                    {teacher.status}
+                  </button>
+                </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Assigned Courses
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fec907]/20 text-amber-800 dark:bg-[#fec907]/15 dark:text-[#fec907]">
-              <BookOpen className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.totalCourses}
-          </p>
-          <p className="mt-1 text-xs text-[#008972] dark:text-[#2dd4bf]">
-            {kpis.totalWeeklyHours} instructional hrs/week
-          </p>
-        </div>
+                {/* Teacher Name & Indigo Department/Subject Subtitle */}
+                <div className="mt-4">
+                  <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                    {teacher.name}
+                  </h2>
+                  <p className="mt-0.5 text-xs font-medium text-[#4857a8] dark:text-indigo-400">
+                    {teacher.department} · {primarySubject}
+                  </p>
+                </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Academic Departments
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]">
-              <Layers className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            {kpis.departmentCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Active subject wings
-          </p>
-        </div>
+                {/* Clean Metadata Lines */}
+                <div className="mt-4 space-y-1.5 text-xs">
+                  <p className="text-slate-400 dark:text-slate-500">
+                    Assigned Sections:{' '}
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      {assignedSections}
+                    </span>
+                  </p>
+                  <p className="text-slate-400 dark:text-slate-500">
+                    Weekly Workload:{' '}
+                    <span className="font-medium tabular-nums text-slate-600 dark:text-slate-300">
+                      {totalWeeklyHours} hrs/wk
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Clean Bottom Divider Row */}
+              <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTeacher(teacher)}
+                  className="text-xs font-semibold text-[#4857a8] transition-colors hover:text-[#354185] focus:outline-none focus-visible:underline dark:text-indigo-400 dark:hover:text-indigo-300"
+                >
+                  Manage Schedule &amp; Courses
+                </button>
+                <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                  Verified
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Collapsible Enroll New Teacher Panel */}
-      <AnimatePresence initial={false}>
-        {showEnrollPanel && (
-          <motion.section
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.28, ease: MOTION_EASE }}
-            className="overflow-hidden"
+      {/* Onboard Teacher Modal */}
+      <AnimatePresence>
+        {isOnboardModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onboard-teacher-modal-title"
           >
-            <form
-              onSubmit={handleEnrollSubmit}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-[#0b1528]"
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={handleCloseOnboardModal}
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm"
+              aria-hidden="true"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.24, ease: MOTION_EASE }}
+              className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0b1528]"
             >
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-5 dark:border-slate-800">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#00a98d]/15 dark:text-[#2dd4bf]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-[#4857a8] dark:bg-indigo-500/15 dark:text-indigo-300">
                     <UserPlus className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                      Enroll New Teacher
+                    <h2
+                      id="onboard-teacher-modal-title"
+                      className="text-base font-bold text-slate-900 dark:text-slate-50"
+                    >
+                      Onboard Teacher
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Provision faculty credentials along with an initial assigned course outline and curriculum pack.
+                      Assign department, course workload, and official faculty credentials.
                     </p>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-mono-code text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  Next ID: {getNextFacultyId(teachers)}
-                </span>
-              </div>
 
-              {formError && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
-                >
-                  {formError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {/* Full Name */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => handleNameChange(e.target.value)}
-                      placeholder="e.g. Mr. Usman Farooq"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Designation */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Designation <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Briefcase className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={designation}
-                      onChange={(e) => setDesignation(e.target.value)}
-                      placeholder="e.g. Chemistry Lecturer"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Department */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Department <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  >
-                    {DEPARTMENT_OPTIONS.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Primary Course Code */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Primary Course Code <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={courseCode}
-                    onChange={(e) => setCourseCode(e.target.value)}
-                    placeholder="e.g. CHM-104"
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 font-mono-code text-sm uppercase text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  />
-                </div>
-
-                {/* Primary Course Title */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Primary Course Title <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={courseTitle}
-                    onChange={(e) => setCourseTitle(e.target.value)}
-                    placeholder="e.g. Organic & Analytical Chemistry (Grade 10)"
-                    className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                  />
-                </div>
-
-                {/* Grade & Weekly Hours */}
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="col-span-2">
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Grade <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={courseGrade}
-                      onChange={(e) => setCourseGrade(e.target.value)}
-                      placeholder="Grade 10 Emerald"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Hrs/Wk <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={weeklyHours}
-                      onChange={(e) => setWeeklyHours(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 px-2.5 py-2.5 font-mono-code text-sm text-slate-900 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Assign Official Email */}
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Assign Official Email <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setEmailTouched(true);
-                      }}
-                      placeholder="name@alghafoor.educators.edu.pk"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono-code text-xs text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-
-                {/* Assign Password + Generator */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Assign Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <div className="relative flex-1">
-                      <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Fac@1392"
-                        className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-2.5 font-mono-code text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPassword(generateFacultyPassword())}
-                      title="Generate random secure password"
-                      aria-label="Generate random password"
-                      className="inline-flex h-[42px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00a98d] hover:text-[#008972] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#00a98d] dark:hover:text-[#2dd4bf]"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Gen
-                    </button>
-                  </div>
-                </div>
-
-                {/* Phone */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Phone Number <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0300-7412988"
-                      className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono-code text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200/80 pt-4 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => {
-                    resetForm();
-                    setShowEnrollPanel(false);
-                  }}
-                  className="rounded-xl border border-slate-200/80 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  onClick={handleCloseOnboardModal}
+                  aria-label="Close modal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#00a98d] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#00947b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a98d] keep-white"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Add Faculty Member
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-            </form>
-          </motion.section>
+
+              {/* Modal Body / Form */}
+              <form
+                onSubmit={handleOnboardSubmit}
+                className="flex flex-1 flex-col overflow-hidden"
+              >
+                <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-rose-500/25 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+                    >
+                      {formError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {/* Full Name */}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Full Name <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => handleNameChange(e.target.value)}
+                          placeholder="e.g. Mr. Usman Farooq"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Designation */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Designation <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Briefcase className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={designation}
+                          onChange={(e) => setDesignation(e.target.value)}
+                          placeholder="e.g. Chemistry Lecturer"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Department */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Department <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      >
+                        {DEPARTMENT_OPTIONS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Course Code */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Course Code <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={courseCode}
+                        onChange={(e) => setCourseCode(e.target.value)}
+                        placeholder="e.g. CHM-104"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 font-mono text-sm uppercase text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Course Title */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Course Title <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={courseTitle}
+                        onChange={(e) => setCourseTitle(e.target.value)}
+                        placeholder="e.g. Organic Chemistry"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Assigned Section */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Assigned Section <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={courseGrade}
+                        onChange={(e) => setCourseGrade(e.target.value)}
+                        placeholder="e.g. Grade 10 Emerald"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Weekly Hours */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Weekly Hours <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={40}
+                        value={weeklyHours}
+                        onChange={(e) => setWeeklyHours(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 font-mono text-sm text-slate-900 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                      />
+                    </div>
+
+                    {/* Assign Official Email */}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Assign Official Email <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="email"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            setEmailTouched(true);
+                          }}
+                          placeholder="name@alghafoor.educators.edu.pk"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono text-xs text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Assign Password with Generator */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Assign Password <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Fac@1392"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-2.5 font-mono text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPassword(generateFacultyPassword())}
+                          title="Generate random password"
+                          className="inline-flex h-[42px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-[#4857a8] hover:text-[#4857a8] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-400 dark:hover:text-indigo-300"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Gen
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Contact Phone */}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Phone Number
+                      </label>
+                      <div className="relative">
+                        <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="0300-7412988"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 font-mono text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#4857a8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-indigo-400 dark:focus:bg-[#0b1528]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-slate-800 dark:bg-slate-900/40">
+                  <button
+                    type="button"
+                    onClick={handleCloseOnboardModal}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4857a8] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#3c4992] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4857a8] keep-white"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Onboard Teacher
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
-      {/* Toolbar: Search + Department Filter Pills */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Search */}
-          <div className="relative w-full lg:max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, faculty ID, email, or course..."
-              aria-label="Search teachers"
-              className="w-full rounded-xl border border-slate-200/80 bg-slate-50/70 py-2.5 pl-10 pr-9 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-[#00a98d] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-[#00a98d] dark:focus:bg-[#0b1528]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredTeachers.length}</strong> of{' '}
-            {teachers.length} faculty members
-          </span>
-        </div>
-
-        {/* Department Filter Pills */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-3 dark:border-slate-800">
-          {['All', ...departments].map((dept) => {
-            const active = departmentFilter === dept;
-            return (
-              <button
-                key={dept}
-                type="button"
-                onClick={() => setDepartmentFilter(dept)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-[#0066b3] text-white keep-white dark:bg-[#00a98d]'
-                    : 'border border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                {dept}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Responsive Teachers Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0b1528]">
-        {filteredTeachers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-500">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-              No matching faculty members
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              Try a different name, course code, or reset the selected academic department filter.
-            </p>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setDepartmentFilter('All');
-                }}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00a98d] hover:text-[#008972] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
-                  <th className="px-5 py-3.5">Teacher</th>
-                  <th className="px-4 py-3.5">Faculty ID</th>
-                  <th className="px-4 py-3.5">Department</th>
-                  <th className="px-4 py-3.5">Assigned Courses</th>
-                  <th className="px-4 py-3.5">Assigned Email</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/80">
-                {filteredTeachers.map((teacher) => {
-                  const totalHrs = teacher.courses.reduce(
-                    (sum, c) => sum + c.weeklyHours,
-                    0
-                  );
-                  return (
-                    <tr
-                      key={teacher.id}
-                      onClick={() => setSelectedTeacher(teacher)}
-                      className="group cursor-pointer transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-900/45"
-                    >
-                      {/* Teacher Name + Designation */}
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0e2c62] to-[#0066b3] text-xs font-bold text-white shadow-xs keep-white">
-                            {getInitials(teacher.name)}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#0066b3] dark:text-slate-100 dark:group-hover:text-[#2dd4bf]">
-                              {teacher.name}
-                            </p>
-                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                              {teacher.designation}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Faculty ID */}
-                      <td className="px-4 py-3.5 font-mono-code text-xs font-medium text-slate-700 dark:text-slate-300">
-                        {teacher.facultyId}
-                      </td>
-
-                      {/* Department */}
-                      <td className="px-4 py-3.5">
-                        <span className="inline-flex items-center rounded-lg bg-slate-100/90 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800/90 dark:text-slate-200">
-                          {teacher.department}
-                        </span>
-                      </td>
-
-                      {/* Assigned Courses Count */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#0066b3]/10 px-2 py-0.5 font-mono-code text-xs font-bold text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]">
-                            {teacher.courses.length}{' '}
-                            {teacher.courses.length === 1 ? 'Course' : 'Courses'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                            <Clock className="h-3 w-3" />
-                            {totalHrs}h/wk
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Assigned Email */}
-                      <td className="px-4 py-3.5">
-                        <span className="block max-w-[230px] truncate font-mono-code text-xs text-slate-600 dark:text-slate-300">
-                          {teacher.email}
-                        </span>
-                      </td>
-
-                      {/* Clickable Status Toggle */}
-                      <td className="px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleStatus(e, teacher)}
-                          title="Click to toggle Active / On Leave status"
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a98d] ${
-                            teacher.status === 'Active'
-                              ? 'border-[#00a98d]/25 bg-[#00a98d]/12 text-[#008972] dark:border-[#00a98d]/30 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]'
-                              : 'border-amber-500/30 bg-[#fec907]/20 text-amber-800 dark:border-[#fec907]/30 dark:bg-[#fec907]/15 dark:text-[#fec907]'
-                          }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              teacher.status === 'Active'
-                                ? 'bg-[#00a98d]'
-                                : 'bg-amber-500 dark:bg-[#fec907]'
-                            }`}
-                          />
-                          {teacher.status}
-                        </button>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedTeacher(teacher);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#0066b3] hover:text-[#0066b3] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#00a98d] dark:hover:text-[#2dd4bf]"
-                        >
-                          <BookOpen className="h-3.5 w-3.5" />
-                          Inspect Courses
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Confirmation Toast */}
+      {/* Subtle Toast Notification */}
       <AnimatePresence>
         {toast && (
           <motion.div
             key={toast.id}
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.22, ease: MOTION_EASE }}
-            className="fixed bottom-5 right-5 z-40 flex max-w-md items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xl dark:border-slate-700 dark:bg-[#0b1528]"
+            className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xl dark:border-slate-700 dark:bg-[#0f1c33]"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#00a98d]/15 text-[#008972] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]">
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {toast.message}
               </p>
               {toast.detail && (
-                <p className="truncate font-mono-code text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   {toast.detail}
                 </p>
               )}

@@ -11,7 +11,14 @@ export type PortalTab =
   | 'admin-teachers'
   | 'admin-classes'
   | 'admin-announcements'
-  | 'admin-settings';
+  | 'admin-settings'
+  | 'teacher-students'
+  | 'teacher-classes'
+  | 'teacher-attendance'
+  | 'teacher-assignments'
+  | 'teacher-exams'
+  | 'teacher-announcements'
+  | 'teacher-settings';
 
 export interface RoleProfile {
   role: UserRole;

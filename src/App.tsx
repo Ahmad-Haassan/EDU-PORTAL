@@ -17,6 +17,13 @@ import { AdminTeachersPage } from './components/portal/admin/AdminTeachersPage';
 import { AdminClassesSubjectsPage } from './components/portal/admin/AdminClassesSubjectsPage';
 import { AdminAnnouncementsPage } from './components/portal/admin/AdminAnnouncementsPage';
 import { AdminSettingsPage } from './components/portal/admin/AdminSettingsPage';
+import { TeacherStudentsPage } from './components/portal/teacher/TeacherStudentsPage';
+import { TeacherClassesPage } from './components/portal/teacher/TeacherClassesPage';
+import { TeacherAttendancePage } from './components/portal/teacher/TeacherAttendancePage';
+import { TeacherAssignmentsPage } from './components/portal/teacher/TeacherAssignmentsPage';
+import { TeacherExamsGradingPage } from './components/portal/teacher/TeacherExamsGradingPage';
+import { TeacherAnnouncementsPage } from './components/portal/teacher/TeacherAnnouncementsPage';
+import { TeacherSettingsPage } from './components/portal/teacher/TeacherSettingsPage';
 import type { PortalTab, UserRole } from './types/portal';
 
 const ADMIN_ONLY_TABS: PortalTab[] = [
@@ -27,22 +34,44 @@ const ADMIN_ONLY_TABS: PortalTab[] = [
   'admin-settings',
 ];
 
+const TEACHER_ONLY_TABS: PortalTab[] = [
+  'teacher-students',
+  'teacher-classes',
+  'teacher-attendance',
+  'teacher-assignments',
+  'teacher-exams',
+  'teacher-announcements',
+  'teacher-settings',
+];
+
 export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [role, setRole] = useState<UserRole>('student');
   const [activeTab, setActiveTab] = useState<PortalTab>('overview');
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [teacherAttendanceClassId, setTeacherAttendanceClassId] = useState<string | undefined>(
+    undefined
+  );
+  const [openTeacherCreateAssignment, setOpenTeacherCreateAssignment] = useState(false);
 
   const handleLogin = (selectedRole: UserRole) => {
     setRole(selectedRole);
     setActiveTab('overview');
+    setTeacherAttendanceClassId(undefined);
+    setOpenTeacherCreateAssignment(false);
     setIsAuthenticated(true);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const handleRoleChange = (nextRole: UserRole) => {
     setRole(nextRole);
+    setTeacherAttendanceClassId(undefined);
+    setOpenTeacherCreateAssignment(false);
     if (nextRole !== 'admin' && ADMIN_ONLY_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    } else if (nextRole !== 'teacher' && TEACHER_ONLY_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    } else if (nextRole === 'teacher' && activeTab !== 'overview' && !TEACHER_ONLY_TABS.includes(activeTab)) {
       setActiveTab('overview');
     } else if (nextRole === 'admin' && (activeTab === 'campus' || activeTab === 'assistant')) {
       setActiveTab('overview');
@@ -57,6 +86,16 @@ export function App() {
     }, 60);
   };
 
+  const handleTeacherQuickAttendance = (classId?: string) => {
+    setTeacherAttendanceClassId(classId);
+    setActiveTab('teacher-attendance');
+  };
+
+  const handleTeacherQuickNewAssignment = () => {
+    setOpenTeacherCreateAssignment(true);
+    setActiveTab('teacher-assignments');
+  };
+
   const renderRoleDashboard = () => {
     const props = {
       onNavigate: (tab: PortalTab) => setActiveTab(tab),
@@ -66,7 +105,13 @@ export function App() {
       case 'student':
         return <StudentDashboard {...props} />;
       case 'teacher':
-        return <TeacherDashboard {...props} />;
+        return (
+          <TeacherDashboard
+            {...props}
+            onQuickAttendance={handleTeacherQuickAttendance}
+            onQuickNewAssignment={handleTeacherQuickNewAssignment}
+          />
+        );
       case 'parent':
         return <ParentDashboard {...props} />;
       case 'admin':
@@ -119,6 +164,27 @@ export function App() {
                 {activeTab === 'admin-classes' && <AdminClassesSubjectsPage />}
                 {activeTab === 'admin-announcements' && <AdminAnnouncementsPage />}
                 {activeTab === 'admin-settings' && <AdminSettingsPage />}
+                {activeTab === 'teacher-students' && (
+                  <TeacherStudentsPage onNavigate={(tab) => setActiveTab(tab)} />
+                )}
+                {activeTab === 'teacher-classes' && (
+                  <TeacherClassesPage
+                    onNavigate={(tab) => setActiveTab(tab)}
+                    onQuickAttendance={handleTeacherQuickAttendance}
+                  />
+                )}
+                {activeTab === 'teacher-attendance' && (
+                  <TeacherAttendancePage initialClassId={teacherAttendanceClassId} />
+                )}
+                {activeTab === 'teacher-assignments' && (
+                  <TeacherAssignmentsPage
+                    openCreateModalOnMount={openTeacherCreateAssignment}
+                    onConsumedCreateFlag={() => setOpenTeacherCreateAssignment(false)}
+                  />
+                )}
+                {activeTab === 'teacher-exams' && <TeacherExamsGradingPage />}
+                {activeTab === 'teacher-announcements' && <TeacherAnnouncementsPage />}
+                {activeTab === 'teacher-settings' && <TeacherSettingsPage />}
                 {activeTab === 'academics' && <AcademicsView role={role} />}
                 {activeTab === 'attendance' && <AttendanceView role={role} />}
                 {activeTab === 'fees' && <FeesChallanView role={role} />}
