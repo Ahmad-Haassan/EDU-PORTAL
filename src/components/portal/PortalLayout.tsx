@@ -21,10 +21,10 @@ import {
   Megaphone,
   Settings,
   Clock,
-  ClipboardList,
   Bell,
   FileText,
   Search,
+  MessageSquare,
 } from 'lucide-react';
 import type { PortalTab, UserRole } from '../../types/portal';
 import { CAMPUS_INFO, ROLE_PROFILES } from '../../data/campusData';
@@ -50,6 +50,7 @@ interface NavItemConfig {
   shortDesc: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  badgeTone?: 'amber' | 'emerald' | 'dot' | 'default';
 }
 
 const STANDARD_NAV_ITEMS: NavItemConfig[] = [
@@ -155,50 +156,60 @@ const TEACHER_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'overview',
     label: 'Dashboard',
-    shortDesc: 'Teaching overview, KPIs, trends & daily schedule',
+    shortDesc: 'Teaching overview, class performance & daily timetable',
     icon: Home,
   },
   {
-    id: 'teacher-students',
-    label: 'My Students',
-    shortDesc: 'Directory of students enrolled across your assigned classes',
-    icon: Users,
+    id: 'teacher-academic-progress',
+    label: 'Academic Progress',
+    shortDesc: 'Subject-wise syllabus mastery, benchmarks & student progress',
+    icon: GraduationCap,
   },
   {
-    id: 'teacher-classes',
-    label: 'My Classes & Subjects',
-    shortDesc: 'Manage syllabus progress, lesson resources & class sections',
+    id: 'teacher-homework',
+    label: 'Homework',
+    shortDesc: 'Monitor daily homework tasks, submissions & graded remarks',
     icon: BookOpen,
+    badge: '3 Due',
+    badgeTone: 'amber',
   },
   {
     id: 'teacher-attendance',
-    label: 'Attendance',
-    shortDesc: 'Daily class attendance marking & period remarks',
-    icon: Clock,
+    label: 'Attendance & Leave',
+    shortDesc: 'Daily class attendance logs & parent-submitted leave requests',
+    icon: CalendarCheck2,
   },
   {
-    id: 'teacher-assignments',
-    label: 'Assignments',
-    shortDesc: 'Create homework tasks and grade student submissions',
-    icon: ClipboardList,
-    badge: '18',
+    id: 'teacher-fees-assignments',
+    label: 'Fees & Assignments',
+    shortDesc: 'Student fee clearance, lab challans & assignment readiness',
+    icon: CreditCard,
+    badge: 'Paid',
+    badgeTone: 'emerald',
   },
   {
     id: 'teacher-exams',
-    label: 'Exams & Grading',
-    shortDesc: 'Enter and publish Mid-Term examination marks (Max: 100)',
+    label: 'Exam Results',
+    shortDesc: 'Verified marksheets, inline grading & report card previews',
     icon: Award,
+  },
+  {
+    id: 'teacher-messages-ptm',
+    label: 'Messages & PTM',
+    shortDesc: 'Direct parent communication & Parent-Teacher Meeting slots',
+    icon: MessageSquare,
+    badgeTone: 'dot',
   },
   {
     id: 'teacher-announcements',
     label: 'Announcements',
-    shortDesc: 'View administrative notices or broadcast updates to classes',
+    shortDesc: 'School circulars, exam notices & class-wide broadcasts',
     icon: Megaphone,
   },
   {
     id: 'teacher-settings',
     label: 'Settings',
-    shortDesc: 'Manage your faculty profile and notification preferences',
+    shortDesc: 'Manage faculty profile, office hours & alert preferences',
     icon: Settings,
   },
 ];
@@ -256,25 +267,41 @@ const TAB_META_FALLBACK: Record<PortalTab, { label: string; shortDesc: string }>
     label: 'My Classes & Subjects',
     shortDesc: 'Manage syllabus progress, lesson resources & class sections',
   },
+  'teacher-academic-progress': {
+    label: 'Academic Progress',
+    shortDesc: 'Subject-wise syllabus mastery, benchmarks & student progress',
+  },
+  'teacher-homework': {
+    label: 'Homework',
+    shortDesc: 'Monitor daily homework tasks, submissions & graded remarks',
+  },
   'teacher-attendance': {
-    label: 'Attendance',
-    shortDesc: 'Daily class attendance marking & period remarks',
+    label: 'Attendance & Leave',
+    shortDesc: 'Daily class attendance logs & parent-submitted leave requests',
+  },
+  'teacher-fees-assignments': {
+    label: 'Fees & Assignments',
+    shortDesc: 'Student fee clearance, lab challans & assignment readiness',
   },
   'teacher-assignments': {
-    label: 'Assignments',
+    label: 'Homework',
     shortDesc: 'Create homework tasks and grade student submissions',
   },
   'teacher-exams': {
-    label: 'Exams & Grading',
-    shortDesc: 'Enter and publish Mid-Term examination marks',
+    label: 'Exam Results',
+    shortDesc: 'Verified marksheets, inline grading & report card previews',
+  },
+  'teacher-messages-ptm': {
+    label: 'Messages & PTM',
+    shortDesc: 'Direct parent communication & Parent-Teacher Meeting slots',
   },
   'teacher-announcements': {
     label: 'Announcements',
-    shortDesc: 'View administrative notices or broadcast class updates',
+    shortDesc: 'School circulars, exam notices & class-wide broadcasts',
   },
   'teacher-settings': {
     label: 'Settings',
-    shortDesc: 'Manage your faculty profile and notification preferences',
+    shortDesc: 'Manage faculty profile, office hours & alert preferences',
   },
 };
 
@@ -572,7 +599,7 @@ export function PortalLayout({
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
     );
     setNotifOpen(false);
-    if (item.type === 'submission') onSelectTab('teacher-assignments');
+    if (item.type === 'submission') onSelectTab('teacher-homework');
     else if (item.type === 'notice') onSelectTab('teacher-announcements');
     else if (item.type === 'attendance') onSelectTab('teacher-attendance');
   };
@@ -587,145 +614,182 @@ export function PortalLayout({
     onLogout();
   };
 
-  const renderAdminSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-[#141933] text-slate-200 border-r border-white/[0.08] select-none">
-      {/* Executive Midnight Brand Lockup */}
-      <div className="px-4 py-4 shrink-0">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
-              <MiniCrestEmblem className="w-7 h-8" />
-            </div>
-            <div className="min-w-0">
-              <span className="block text-[15px] font-bold tracking-tight text-white leading-tight truncate">
-                The Educators
-              </span>
-              <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
-                Admin Control Center · Al Ghafoor
-              </p>
-            </div>
-          </div>
+  const renderMidnightSidebarContent = (isMobile = false, variant: 'admin' | 'teacher' = 'admin') => {
+    const items = variant === 'admin' ? ADMIN_NAV_ITEMS : TEACHER_NAV_ITEMS;
+    const subtitle =
+      variant === 'admin'
+        ? 'Admin Control Center · Al Ghafoor'
+        : 'Teacher Companion · Al Ghafoor';
+    const navAria =
+      variant === 'admin' ? 'Admin Control Center Navigation' : 'Teacher Companion Navigation';
+    const activePillId =
+      variant === 'admin'
+        ? isMobile
+          ? 'adminSidebarActivePillMobile'
+          : 'adminSidebarActivePill'
+        : isMobile
+        ? 'teacherSidebarActivePillMobile'
+        : 'teacherSidebarActivePill';
+    const rolePillId =
+      variant === 'admin'
+        ? isMobile
+          ? 'adminRolePillMobile'
+          : 'adminRolePill'
+        : isMobile
+        ? 'teacherRolePillMobile'
+        : 'teacherRolePill';
 
-          {isMobile && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-              aria-label="Close navigation"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Exact 9 Executive Navigation Items */}
-      <nav
-        className="flex-1 overflow-y-auto px-3 py-2 space-y-1"
-        aria-label="Admin Control Center Navigation"
-      >
-        {ADMIN_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleSelectNav(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`group relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 cursor-pointer ${
-                isActive
-                  ? 'text-white keep-white'
-                  : 'text-slate-300/90 hover:text-white hover:bg-white/[0.06]'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId={isMobile ? 'adminSidebarActivePillMobile' : 'adminSidebarActivePill'}
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                  className="absolute inset-0 rounded-xl bg-[#4857a8] shadow-sm"
-                />
-              )}
-
-              <Icon
-                className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-colors ${
-                  isActive
-                    ? 'text-white'
-                    : 'text-slate-400 group-hover:text-slate-200'
-                }`}
-              />
-
-              <span className="relative z-10 flex-1 text-[13.5px] font-medium truncate">
-                {item.label}
-              </span>
-
-              {item.badge && (
-                <span
-                  className={`relative z-10 px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-tight ${
-                    isActive
-                      ? 'bg-amber-400/25 text-amber-200 border border-amber-300/30'
-                      : 'bg-amber-500/20 text-amber-300 border border-amber-400/20'
-                  }`}
-                >
-                  {item.badge}
+    return (
+      <div className="flex flex-col h-full bg-[#141933] text-slate-200 border-r border-white/[0.08] select-none">
+        {/* Executive Midnight Brand Lockup */}
+        <div className="px-4 py-4 shrink-0">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
+                <MiniCrestEmblem className="w-7 h-8" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[15px] font-bold tracking-tight text-white leading-tight truncate">
+                  The Educators
                 </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+                <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+                  {subtitle}
+                </p>
+              </div>
+            </div>
 
-      {/* Bottom Divider + Logout + Compact 4-Role Switcher */}
-      <div className="px-3 pt-3 pb-3.5 border-t border-white/10 space-y-3 shrink-0">
-        <button
-          type="button"
-          onClick={handleSidebarLogout}
-          className="group w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-left text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors duration-150 cursor-pointer"
-        >
-          <LogOut className="w-[17px] h-[17px] shrink-0 text-slate-400 group-hover:text-rose-300 transition-colors" />
-          <span className="text-[13.5px] font-medium">Logout</span>
-        </button>
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Close navigation"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        </div>
 
-        {/* Compact 4-Role Switcher Pill */}
-        <div
-          role="radiogroup"
-          aria-label="Portal user role"
-          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.08]"
-        >
-          {ROLE_OPTIONS.map((opt) => {
-            const selected = role === opt.id;
+        {/* Exact 9 Navigation Items */}
+        <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label={navAria}>
+          {items.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
             return (
               <button
-                key={opt.id}
+                key={item.id}
                 type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChangeRole(opt.id)}
-                className={`relative flex items-center justify-center py-1 px-1 rounded-lg text-[10.5px] font-medium transition-colors cursor-pointer ${
-                  selected
-                    ? 'text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
+                onClick={() => handleSelectNav(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`group relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 cursor-pointer ${
+                  isActive
+                    ? 'text-white keep-white'
+                    : 'text-slate-300/90 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                {selected && (
+                {isActive && (
                   <motion.div
-                    layoutId={isMobile ? 'adminRolePillMobile' : 'adminRolePill'}
-                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                    className="absolute inset-0 rounded-lg bg-[#4857a8] shadow-xs"
+                    layoutId={activePillId}
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-[#4857a8] shadow-sm"
                   />
                 )}
-                <span className="relative z-10 truncate">{opt.shortLabel}</span>
+
+                <Icon
+                  className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-white'
+                      : 'text-slate-400 group-hover:text-slate-200'
+                  }`}
+                />
+
+                <span className="relative z-10 flex-1 text-[13.5px] font-medium truncate">
+                  {item.label}
+                </span>
+
+                {item.badgeTone === 'dot' ? (
+                  <span
+                    className={`relative z-10 w-2 h-2 rounded-full ${
+                      isActive ? 'bg-white' : 'bg-[#6c7ce0]'
+                    }`}
+                    aria-label="Unread messages"
+                  />
+                ) : item.badge ? (
+                  <span
+                    className={`relative z-10 px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-tight ${
+                      item.badgeTone === 'emerald'
+                        ? isActive
+                          ? 'bg-emerald-400/25 text-emerald-100 border border-emerald-300/30'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/20'
+                        : isActive
+                        ? 'bg-amber-400/25 text-amber-200 border border-amber-300/30'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-400/20'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
               </button>
             );
           })}
+        </nav>
+
+        {/* Bottom Divider + Logout + Compact 4-Role Switcher */}
+        <div className="px-3 pt-3 pb-3.5 border-t border-white/10 space-y-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleSidebarLogout}
+            className="group w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-left text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors duration-150 cursor-pointer"
+          >
+            <LogOut className="w-[17px] h-[17px] shrink-0 text-slate-400 group-hover:text-rose-300 transition-colors" />
+            <span className="text-[13.5px] font-medium">Logout</span>
+          </button>
+
+          {/* Compact 4-Role Switcher Pill */}
+          <div
+            role="radiogroup"
+            aria-label="Portal user role"
+            className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.08]"
+          >
+            {ROLE_OPTIONS.map((opt) => {
+              const selected = role === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onChangeRole(opt.id)}
+                  className={`relative flex items-center justify-center py-1 px-1 rounded-lg text-[10.5px] font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? 'text-white font-semibold'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {selected && (
+                    <motion.div
+                      layoutId={rolePillId}
+                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-[#4857a8] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10 truncate">{opt.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderSidebarContent = (isMobile = false) => {
     if (isAdmin) {
-      return renderAdminSidebarContent(isMobile);
+      return renderMidnightSidebarContent(isMobile, 'admin');
+    }
+    if (isTeacher) {
+      return renderMidnightSidebarContent(isMobile, 'teacher');
     }
 
     return (

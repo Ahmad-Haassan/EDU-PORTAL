@@ -145,9 +145,14 @@ export const TEACHER_STORAGE_KEYS = {
   classes: 'educators_teacher_classes_v1',
   studentsNotes: 'educators_teacher_student_notes_v1',
   attendance: 'educators_teacher_attendance_v1',
+  leaveRequests: 'educators_teacher_leave_requests_v1',
   assignments: 'educators_teacher_assignments_v1',
   submissions: 'educators_teacher_submissions_v1',
+  feeRecords: 'educators_teacher_fee_records_v1',
   exams: 'educators_teacher_exams_v1',
+  messages: 'educators_teacher_messages_v1',
+  ptmSlots: 'educators_teacher_ptm_slots_v1',
+  subjectMastery: 'educators_teacher_subject_mastery_v1',
   announcements: 'educators_teacher_announcements_v1',
   settings: 'educators_teacher_settings_v1',
 } as const;
@@ -772,3 +777,404 @@ export function calculateLetterGrade(total: number): string {
   if (total >= 50) return 'D';
   return 'F';
 }
+
+// --- Extended Teacher Portal Datasets (Parent-Preview Aligned Modules) ---
+
+export interface TeacherSubjectMastery {
+  id: string;
+  classId: string;
+  classLabel: string;
+  subject: string;
+  teacher: string;
+  avgScore: number;
+  grade: string;
+  syllabusPct: number;
+  benchmarkAvg: number;
+  remark: string;
+  topPerformer: string;
+}
+
+export interface TeacherLeaveApplication {
+  id: string;
+  studentName: string;
+  rollNo: string;
+  classId: string;
+  classSection: string;
+  parentName: string;
+  leaveType: 'Medical / Sick Leave' | 'Family Event / Personal' | 'Urgent Leave';
+  dateRange: string;
+  reason: string;
+  submittedAt: string;
+  status: 'Pending' | 'Approved' | 'Declined';
+}
+
+export interface TeacherFeeChallanRecord {
+  id: string;
+  invoiceNo: string;
+  studentName: string;
+  rollNo: string;
+  classId: string;
+  classSection: string;
+  termDescription: string;
+  dueDate: string;
+  paidDate?: string;
+  amountPkr: number;
+  status: 'Paid' | 'Pending' | 'Overdue';
+  assignmentClearance: 'Cleared' | 'Pending Review';
+}
+
+export interface TeacherChatMessage {
+  id: string;
+  sender: 'teacher' | 'parent';
+  senderName: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface TeacherMessageThread {
+  id: string;
+  parentName: string;
+  parentInitials: string;
+  studentName: string;
+  classSection: string;
+  online: boolean;
+  unreadCount: number;
+  messages: TeacherChatMessage[];
+}
+
+export interface TeacherPtmSlot {
+  id: string;
+  timeRange: string;
+  date: string;
+  venue: string;
+  status: 'Available' | 'Booked' | 'Completed';
+  parentName?: string;
+  studentName?: string;
+  classSection?: string;
+  topic?: string;
+}
+
+export const INITIAL_SUBJECT_MASTERY: TeacherSubjectMastery[] = [
+  {
+    id: 'sm-1',
+    classId: '10-A',
+    classLabel: 'Grade 10-A',
+    subject: 'Computer Science',
+    teacher: 'Ms. Sadia Mehmood',
+    avgScore: 95,
+    grade: 'A+',
+    syllabusPct: 88,
+    benchmarkAvg: 84,
+    remark: 'Top performing cohort in C/Python recursion and data structures lab.',
+    topPerformer: 'Amina Tariq (94%)',
+  },
+  {
+    id: 'sm-2',
+    classId: '10-B',
+    classLabel: 'Grade 10-B',
+    subject: 'Digital Logic & Circuits',
+    teacher: 'Ms. Sadia Mehmood',
+    avgScore: 92,
+    grade: 'A+',
+    syllabusPct: 82,
+    benchmarkAvg: 79,
+    remark: 'Consistent accuracy in Karnaugh maps and truth table lab exercises.',
+    topPerformer: 'Sara Malik (96%)',
+  },
+  {
+    id: 'sm-3',
+    classId: '9-A',
+    classLabel: 'Grade 9-A',
+    subject: 'Computing & STEM',
+    teacher: 'Ms. Sadia Mehmood',
+    avgScore: 88,
+    grade: 'A',
+    syllabusPct: 78,
+    benchmarkAvg: 76,
+    remark: 'Strong grasp of binary conversion; revise subnetting & cyber safety.',
+    topPerformer: 'Zainab Khan (91%)',
+  },
+  {
+    id: 'sm-4',
+    classId: '9-B',
+    classLabel: 'Grade 9-B',
+    subject: 'Robotics & Problem Solving',
+    teacher: 'Ms. Sadia Mehmood',
+    avgScore: 87,
+    grade: 'A',
+    syllabusPct: 74,
+    benchmarkAvg: 80,
+    remark: 'Solid flowchart design and algorithmic tracing in weekly sprints.',
+    topPerformer: 'Daniyal Sheikh (85%)',
+  },
+  {
+    id: 'sm-5',
+    classId: '10-A',
+    classLabel: 'Grade 10-A',
+    subject: 'BISE Practical Lab',
+    teacher: 'Ms. Sadia Mehmood',
+    avgScore: 94,
+    grade: 'A+',
+    syllabusPct: 85,
+    benchmarkAvg: 81,
+    remark: 'Outstanding analytical discipline in timed viva and lab journals.',
+    topPerformer: 'Hamza Raza (92%)',
+  },
+];
+
+export const INITIAL_TEACHER_LEAVE_APPLICATIONS: TeacherLeaveApplication[] = [
+  {
+    id: 'lv-1',
+    studentName: 'Usman Ali',
+    rollNo: '10B-03',
+    classId: '10-B',
+    classSection: 'Grade 10-B',
+    parentName: 'Mr. Tariq Mahmood',
+    leaveType: 'Medical / Sick Leave',
+    dateRange: 'Dec 14 – Dec 15, 2026',
+    reason: 'Seasonal flu recovery — doctor advised two days rest.',
+    submittedAt: 'Today, 07:45 AM',
+    status: 'Pending',
+  },
+  {
+    id: 'lv-2',
+    studentName: 'Amina Tariq',
+    rollNo: '10A-01',
+    classId: '10-A',
+    classSection: 'Grade 10-A',
+    parentName: 'Mr. Tariq Mehmood',
+    leaveType: 'Medical / Sick Leave',
+    dateRange: 'Nov 18 – Nov 19, 2026',
+    reason: 'Seasonal flu recovery and follow-up checkup.',
+    submittedAt: 'Nov 17, 2026',
+    status: 'Approved',
+  },
+  {
+    id: 'lv-3',
+    studentName: 'Zainab Khan',
+    rollNo: '9A-01',
+    classId: '9-A',
+    classSection: 'Grade 9-A',
+    parentName: 'Mrs. Ayesha Khan',
+    leaveType: 'Family Event / Personal',
+    dateRange: 'Dec 17, 2026',
+    reason: 'Attending immediate family wedding out of town.',
+    submittedAt: 'Yesterday, 06:20 PM',
+    status: 'Pending',
+  },
+  {
+    id: 'lv-4',
+    studentName: 'Hamza Raza',
+    rollNo: '10A-02',
+    classId: '10-A',
+    classSection: 'Grade 10-A',
+    parentName: 'Mr. Raza Hussain',
+    leaveType: 'Family Event / Personal',
+    dateRange: 'Oct 24, 2026',
+    reason: 'Family travel to Lahore.',
+    submittedAt: 'Oct 22, 2026',
+    status: 'Approved',
+  },
+];
+
+export const INITIAL_TEACHER_FEE_RECORDS: TeacherFeeChallanRecord[] = [
+  {
+    id: 'fee-1',
+    invoiceNo: 'INV-8841',
+    studentName: 'Amina Tariq',
+    rollNo: '10A-01',
+    classId: '10-A',
+    classSection: 'Grade 10-A',
+    termDescription: 'Term 2 Tuition & STEM Lab Fee',
+    dueDate: 'Dec 15, 2026',
+    paidDate: 'Paid Dec 02, 2026',
+    amountPkr: 18500,
+    status: 'Paid',
+    assignmentClearance: 'Cleared',
+  },
+  {
+    id: 'fee-2',
+    invoiceNo: 'INV-8842',
+    studentName: 'Hamza Raza',
+    rollNo: '10A-02',
+    classId: '10-A',
+    classSection: 'Grade 10-A',
+    termDescription: 'Term 2 Tuition & STEM Lab Fee',
+    dueDate: 'Dec 15, 2026',
+    paidDate: 'Paid Dec 05, 2026',
+    amountPkr: 18500,
+    status: 'Paid',
+    assignmentClearance: 'Cleared',
+  },
+  {
+    id: 'fee-3',
+    invoiceNo: 'INV-8843',
+    studentName: 'Bilal Ahmed',
+    rollNo: '10B-01',
+    classId: '10-B',
+    classSection: 'Grade 10-B',
+    termDescription: 'Term 2 Tuition & Computer Lab Fee',
+    dueDate: 'Dec 15, 2026',
+    amountPkr: 18500,
+    status: 'Pending',
+    assignmentClearance: 'Pending Review',
+  },
+  {
+    id: 'fee-4',
+    invoiceNo: 'INV-8844',
+    studentName: 'Sara Malik',
+    rollNo: '10B-02',
+    classId: '10-B',
+    classSection: 'Grade 10-B',
+    termDescription: 'Term 2 Tuition & Computer Lab Fee',
+    dueDate: 'Dec 15, 2026',
+    paidDate: 'Paid Dec 01, 2026',
+    amountPkr: 18500,
+    status: 'Paid',
+    assignmentClearance: 'Cleared',
+  },
+  {
+    id: 'fee-5',
+    invoiceNo: 'INV-8845',
+    studentName: 'Usman Ali',
+    rollNo: '10B-03',
+    classId: '10-B',
+    classSection: 'Grade 10-B',
+    termDescription: 'Term 2 Tuition & Practical Resource Fee',
+    dueDate: 'Dec 10, 2026',
+    amountPkr: 19200,
+    status: 'Overdue',
+    assignmentClearance: 'Pending Review',
+  },
+  {
+    id: 'fee-6',
+    invoiceNo: 'INV-8846',
+    studentName: 'Zainab Khan',
+    rollNo: '9A-01',
+    classId: '9-A',
+    classSection: 'Grade 9-A',
+    termDescription: 'Term 2 Tuition & STEM Lab Fee',
+    dueDate: 'Dec 15, 2026',
+    paidDate: 'Paid Dec 04, 2026',
+    amountPkr: 17000,
+    status: 'Paid',
+    assignmentClearance: 'Cleared',
+  },
+];
+
+export const INITIAL_TEACHER_MESSAGE_THREADS: TeacherMessageThread[] = [
+  {
+    id: 'th-1',
+    parentName: 'Mr. Tariq Mehmood',
+    parentInitials: 'TM',
+    studentName: 'Amina Tariq',
+    classSection: 'Grade 10-A',
+    online: true,
+    unreadCount: 1,
+    messages: [
+      {
+        id: 'm-1',
+        sender: 'teacher',
+        senderName: 'Ms. Sadia Mehmood',
+        text: 'Good morning Mr. Tariq! Amina performed exceptionally well in today’s Recursion & Sorting practical lab and scored 94/100.',
+        timestamp: '10:40 AM',
+      },
+      {
+        id: 'm-2',
+        sender: 'parent',
+        senderName: 'Mr. Tariq Mehmood',
+        text: 'Thank you so much for the update, Ms. Sadia! We will review the Mid-Term syllabus checklist with her tonight.',
+        timestamp: '10:52 AM',
+      },
+    ],
+  },
+  {
+    id: 'th-2',
+    parentName: 'Mr. Ahmed Nawaz',
+    parentInitials: 'AN',
+    studentName: 'Bilal Ahmed',
+    classSection: 'Grade 10-B',
+    online: false,
+    unreadCount: 1,
+    messages: [
+      {
+        id: 'm-3',
+        sender: 'parent',
+        senderName: 'Mr. Ahmed Nawaz',
+        text: 'Assalam-o-Alaikum Ms. Sadia, Bilal was delayed by morning fog today. Could we discuss his Logic Gates lab rubric during PTM?',
+        timestamp: '09:15 AM',
+      },
+    ],
+  },
+  {
+    id: 'th-3',
+    parentName: 'Mrs. Ayesha Khan',
+    parentInitials: 'AK',
+    studentName: 'Zainab Khan',
+    classSection: 'Grade 9-A',
+    online: true,
+    unreadCount: 0,
+    messages: [
+      {
+        id: 'm-4',
+        sender: 'teacher',
+        senderName: 'Ms. Sadia Mehmood',
+        text: 'Zainab submitted her Binary Conversion worksheet ahead of deadline with clean working.',
+        timestamp: 'Yesterday',
+      },
+      {
+        id: 'm-5',
+        sender: 'parent',
+        senderName: 'Mrs. Ayesha Khan',
+        text: 'Wonderful to hear! We have booked the 10:00 AM PTM slot for Saturday.',
+        timestamp: 'Yesterday',
+      },
+    ],
+  },
+];
+
+export const INITIAL_TEACHER_PTM_SLOTS: TeacherPtmSlot[] = [
+  {
+    id: 'ptm-1',
+    timeRange: '09:00 AM – 09:15 AM',
+    date: 'Saturday, Dec 19, 2026',
+    venue: 'STEM Lab B · 101-C Block',
+    status: 'Booked',
+    parentName: 'Mr. Tariq Mehmood',
+    studentName: 'Amina Tariq',
+    classSection: 'Grade 10-A',
+    topic: 'Mid-Term CS Practical Portfolio Review',
+  },
+  {
+    id: 'ptm-2',
+    timeRange: '09:30 AM – 09:45 AM',
+    date: 'Saturday, Dec 19, 2026',
+    venue: 'STEM Lab B · 101-C Block',
+    status: 'Available',
+  },
+  {
+    id: 'ptm-3',
+    timeRange: '10:00 AM – 10:15 AM',
+    date: 'Saturday, Dec 19, 2026',
+    venue: 'STEM Lab B · 101-C Block',
+    status: 'Booked',
+    parentName: 'Mrs. Ayesha Khan',
+    studentName: 'Zainab Khan',
+    classSection: 'Grade 9-A',
+    topic: 'Term 1 Progress & Binary Lab Feedback',
+  },
+  {
+    id: 'ptm-4',
+    timeRange: '10:30 AM – 10:45 AM',
+    date: 'Saturday, Dec 19, 2026',
+    venue: 'STEM Lab B · 101-C Block',
+    status: 'Available',
+  },
+  {
+    id: 'ptm-5',
+    timeRange: '11:00 AM – 11:15 AM',
+    date: 'Saturday, Dec 19, 2026',
+    venue: 'STEM Lab B · 101-C Block',
+    status: 'Available',
+  },
+];

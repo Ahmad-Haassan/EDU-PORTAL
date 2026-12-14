@@ -14,9 +14,13 @@ export type PortalTab =
   | 'admin-settings'
   | 'teacher-students'
   | 'teacher-classes'
+  | 'teacher-academic-progress'
+  | 'teacher-homework'
   | 'teacher-attendance'
+  | 'teacher-fees-assignments'
   | 'teacher-assignments'
   | 'teacher-exams'
+  | 'teacher-messages-ptm'
   | 'teacher-announcements'
   | 'teacher-settings';
 

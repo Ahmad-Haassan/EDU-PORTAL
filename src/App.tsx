@@ -17,11 +17,12 @@ import { AdminTeachersPage } from './components/portal/admin/AdminTeachersPage';
 import { AdminClassesSubjectsPage } from './components/portal/admin/AdminClassesSubjectsPage';
 import { AdminAnnouncementsPage } from './components/portal/admin/AdminAnnouncementsPage';
 import { AdminSettingsPage } from './components/portal/admin/AdminSettingsPage';
-import { TeacherStudentsPage } from './components/portal/teacher/TeacherStudentsPage';
-import { TeacherClassesPage } from './components/portal/teacher/TeacherClassesPage';
+import { TeacherAcademicProgressPage } from './components/portal/teacher/TeacherAcademicProgressPage';
+import { TeacherHomeworkPage } from './components/portal/teacher/TeacherHomeworkPage';
 import { TeacherAttendancePage } from './components/portal/teacher/TeacherAttendancePage';
-import { TeacherAssignmentsPage } from './components/portal/teacher/TeacherAssignmentsPage';
+import { TeacherFeesAssignmentsPage } from './components/portal/teacher/TeacherFeesAssignmentsPage';
 import { TeacherExamsGradingPage } from './components/portal/teacher/TeacherExamsGradingPage';
+import { TeacherMessagesPtmPage } from './components/portal/teacher/TeacherMessagesPtmPage';
 import { TeacherAnnouncementsPage } from './components/portal/teacher/TeacherAnnouncementsPage';
 import { TeacherSettingsPage } from './components/portal/teacher/TeacherSettingsPage';
 import type { PortalTab, UserRole } from './types/portal';
@@ -35,13 +36,17 @@ const ADMIN_ONLY_TABS: PortalTab[] = [
 ];
 
 const TEACHER_ONLY_TABS: PortalTab[] = [
-  'teacher-students',
-  'teacher-classes',
+  'teacher-academic-progress',
+  'teacher-homework',
   'teacher-attendance',
-  'teacher-assignments',
+  'teacher-fees-assignments',
   'teacher-exams',
+  'teacher-messages-ptm',
   'teacher-announcements',
   'teacher-settings',
+  'teacher-students',
+  'teacher-classes',
+  'teacher-assignments',
 ];
 
 export function App() {
@@ -93,7 +98,7 @@ export function App() {
 
   const handleTeacherQuickNewAssignment = () => {
     setOpenTeacherCreateAssignment(true);
-    setActiveTab('teacher-assignments');
+    setActiveTab('teacher-homework');
   };
 
   const renderRoleDashboard = () => {
@@ -164,25 +169,25 @@ export function App() {
                 {activeTab === 'admin-classes' && <AdminClassesSubjectsPage />}
                 {activeTab === 'admin-announcements' && <AdminAnnouncementsPage />}
                 {activeTab === 'admin-settings' && <AdminSettingsPage />}
-                {activeTab === 'teacher-students' && (
-                  <TeacherStudentsPage onNavigate={(tab) => setActiveTab(tab)} />
+                {(activeTab === 'teacher-academic-progress' ||
+                  activeTab === 'teacher-students' ||
+                  activeTab === 'teacher-classes') && (
+                  <TeacherAcademicProgressPage onNavigate={(tab) => setActiveTab(tab)} />
                 )}
-                {activeTab === 'teacher-classes' && (
-                  <TeacherClassesPage
-                    onNavigate={(tab) => setActiveTab(tab)}
-                    onQuickAttendance={handleTeacherQuickAttendance}
+                {(activeTab === 'teacher-homework' || activeTab === 'teacher-assignments') && (
+                  <TeacherHomeworkPage
+                    openCreateModalOnMount={openTeacherCreateAssignment}
+                    onConsumedCreateFlag={() => setOpenTeacherCreateAssignment(false)}
                   />
                 )}
                 {activeTab === 'teacher-attendance' && (
                   <TeacherAttendancePage initialClassId={teacherAttendanceClassId} />
                 )}
-                {activeTab === 'teacher-assignments' && (
-                  <TeacherAssignmentsPage
-                    openCreateModalOnMount={openTeacherCreateAssignment}
-                    onConsumedCreateFlag={() => setOpenTeacherCreateAssignment(false)}
-                  />
+                {activeTab === 'teacher-fees-assignments' && (
+                  <TeacherFeesAssignmentsPage onNavigate={(tab) => setActiveTab(tab)} />
                 )}
                 {activeTab === 'teacher-exams' && <TeacherExamsGradingPage />}
+                {activeTab === 'teacher-messages-ptm' && <TeacherMessagesPtmPage />}
                 {activeTab === 'teacher-announcements' && <TeacherAnnouncementsPage />}
                 {activeTab === 'teacher-settings' && <TeacherSettingsPage />}
                 {activeTab === 'academics' && <AcademicsView role={role} />}

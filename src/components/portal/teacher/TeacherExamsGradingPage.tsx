@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertCircle,
   Award,
-  BarChart3,
+  BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   Clock,
-  Download,
+  FileText,
   Filter,
+  GraduationCap,
+  Printer,
   RotateCcw,
-  ShieldCheck,
-  Trophy,
+  Save,
+  TrendingDown,
+  TrendingUp,
+  UserCheck,
   X,
 } from 'lucide-react';
 import {
+  INITIAL_TEACHER_CLASSES,
   INITIAL_TEACHER_EXAMS,
   TEACHER_IDENTITY,
   TEACHER_STORAGE_KEYS,
@@ -22,44 +27,119 @@ import {
   type TeacherExamRow,
 } from '../../../data/teacherWorkspaceData';
 
-const CLASS_FILTER_OPTIONS = [
-  'All Classes',
-  'Grade 10-A',
-  'Grade 10-B',
-  'Grade 9-A',
-  'Grade 9-B',
+const EXAM_TERMS = [
+  'Mid-Term Examination 2026',
+  'Term 1 Assessment 2026',
+  'Pre-Board Mock 2026',
 ] as const;
 
-type ClassFilterOption = (typeof CLASS_FILTER_OPTIONS)[number];
+type ExamTerm = (typeof EXAM_TERMS)[number];
 
 const MAX_THEORY = 70;
 const MAX_PRACTICAL = 30;
 const MAX_TOTAL = MAX_THEORY + MAX_PRACTICAL;
 const PASS_THRESHOLD = 50;
-const DISTINCTION_THRESHOLD = 80;
 
 const MOTION_EASE = [0.22, 1, 0.36, 1] as const;
 
 interface PersistedExamPayload {
   rows: TeacherExamRow[];
+  byTerm?: Partial<Record<ExamTerm, TeacherExamRow[]>>;
   publishedTimeLabel: string | null;
   publishedAtIso: string | null;
 }
 
 interface ToastNotice {
   id: number;
-  kind: 'publish' | 'export' | 'reset';
+  kind: 'publish' | 'reset' | 'print';
   title: string;
   detail?: string;
 }
+
+type RemarkLabel = 'Distinction' | 'Merit' | 'Credit' | 'Pass' | 'Needs Support';
 
 function clampMark(value: number, max: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(max, Math.max(0, Math.round(value)));
 }
 
-function cloneDefaultRows(): TeacherExamRow[] {
-  return INITIAL_TEACHER_EXAMS.map((row) => ({ ...row }));
+function getAutomaticRemark(total: number): RemarkLabel {
+  if (total >= 90) return 'Distinction';
+  if (total >= 80) return 'Merit';
+  if (total >= 70) return 'Credit';
+  if (total >= 50) return 'Pass';
+  return 'Needs Support';
+}
+
+function getRemarkBadgeClasses(remark: RemarkLabel): string {
+  switch (remark) {
+    case 'Distinction':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-[#00a98d]/15 dark:text-[#2dd4bf] dark:border-[#00a98d]/35';
+    case 'Merit':
+      return 'bg-indigo-50 text-[#4857a8] border-indigo-200/80 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/35';
+    case 'Credit':
+      return 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/35';
+    case 'Pass':
+      return 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/35';
+    default:
+      return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/35';
+  }
+}
+
+function getGradePillClasses(grade: string): string {
+  switch (grade) {
+    case 'A+':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf] dark:border-[#00a98d]/40';
+    case 'A':
+      return 'bg-indigo-50 text-[#4857a8] border-indigo-200/90 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/40';
+    case 'B+':
+      return 'bg-sky-50 text-sky-700 border-sky-200/90 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/40';
+    case 'B':
+      return 'bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/35';
+    case 'C':
+    case 'D':
+      return 'bg-orange-50 text-orange-700 border-orange-200/90 dark:bg-orange-500/20 dark:text-orange-300 dark:border-orange-500/35';
+    default:
+      return 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/35';
+  }
+}
+
+function getProgressBarColor(total: number): string {
+  if (total >= 90) return 'bg-[#00a98d]';
+  if (total >= 80) return 'bg-[#4857a8] dark:bg-indigo-400';
+  if (total >= 70) return 'bg-sky-500';
+  if (total >= 50) return 'bg-amber-500';
+  return 'bg-rose-500';
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+function buildDefaultRowsForTerm(term: ExamTerm): TeacherExamRow[] {
+  const theoryDelta =
+    term === 'Mid-Term Examination 2026' ? 0 : term === 'Term 1 Assessment 2026' ? -3 : 2;
+  const practicalDelta =
+    term === 'Mid-Term Examination 2026' ? 0 : term === 'Term 1 Assessment 2026' ? -1 : 1;
+
+  return INITIAL_TEACHER_EXAMS.map((row) => ({
+    ...row,
+    theory: clampMark(row.theory + theoryDelta, MAX_THEORY),
+    practical: clampMark(row.practical + practicalDelta, MAX_PRACTICAL),
+  }));
+}
+
+function buildAllDefaultTermRows(): Record<ExamTerm, TeacherExamRow[]> {
+  return {
+    'Mid-Term Examination 2026': buildDefaultRowsForTerm('Mid-Term Examination 2026'),
+    'Term 1 Assessment 2026': buildDefaultRowsForTerm('Term 1 Assessment 2026'),
+    'Pre-Board Mock 2026': buildDefaultRowsForTerm('Pre-Board Mock 2026'),
+  };
 }
 
 function sanitizeRow(raw: Partial<TeacherExamRow>, fallback?: TeacherExamRow): TeacherExamRow | null {
@@ -91,57 +171,69 @@ function sanitizeRow(raw: Partial<TeacherExamRow>, fallback?: TeacherExamRow): T
   };
 }
 
-function loadInitialExamState(): PersistedExamPayload {
+function sanitizeRowsArray(rawArray: unknown, fallbackRows: TeacherExamRow[]): TeacherExamRow[] | null {
+  if (!Array.isArray(rawArray)) return null;
+  const sanitized = rawArray
+    .map((item, idx) => sanitizeRow(item as Partial<TeacherExamRow>, fallbackRows[idx]))
+    .filter((item): item is TeacherExamRow => item !== null);
+  return sanitized.length > 0 ? sanitized : null;
+}
+
+function loadInitialExamState(): {
+  byTerm: Record<ExamTerm, TeacherExamRow[]>;
+  publishedTimeLabel: string | null;
+} {
+  const defaults = buildAllDefaultTermRows();
+
   if (typeof window === 'undefined') {
-    return { rows: cloneDefaultRows(), publishedTimeLabel: null, publishedAtIso: null };
+    return { byTerm: defaults, publishedTimeLabel: null };
   }
 
   try {
     const stored = window.localStorage.getItem(TEACHER_STORAGE_KEYS.exams);
     if (!stored) {
-      return { rows: cloneDefaultRows(), publishedTimeLabel: null, publishedAtIso: null };
+      return { byTerm: defaults, publishedTimeLabel: null };
     }
 
     const parsed: unknown = JSON.parse(stored);
 
-    // Support both structured payload and legacy plain array
     if (Array.isArray(parsed)) {
-      const sanitized = parsed
-        .map((item, idx) =>
-          sanitizeRow(item as Partial<TeacherExamRow>, INITIAL_TEACHER_EXAMS[idx])
-        )
-        .filter((item): item is TeacherExamRow => item !== null);
-
-      if (sanitized.length > 0) {
-        return { rows: sanitized, publishedTimeLabel: null, publishedAtIso: null };
+      const sanitized = sanitizeRowsArray(parsed, defaults['Mid-Term Examination 2026']);
+      if (sanitized) {
+        return {
+          byTerm: { ...defaults, 'Mid-Term Examination 2026': sanitized },
+          publishedTimeLabel: null,
+        };
       }
     } else if (parsed && typeof parsed === 'object') {
       const candidate = parsed as Partial<PersistedExamPayload>;
-      if (Array.isArray(candidate.rows)) {
-        const sanitized = candidate.rows
-          .map((item, idx) =>
-            sanitizeRow(item as Partial<TeacherExamRow>, INITIAL_TEACHER_EXAMS[idx])
-          )
-          .filter((item): item is TeacherExamRow => item !== null);
+      const merged: Record<ExamTerm, TeacherExamRow[]> = { ...defaults };
 
-        if (sanitized.length > 0) {
-          return {
-            rows: sanitized,
-            publishedTimeLabel:
-              typeof candidate.publishedTimeLabel === 'string'
-                ? candidate.publishedTimeLabel
-                : null,
-            publishedAtIso:
-              typeof candidate.publishedAtIso === 'string' ? candidate.publishedAtIso : null,
-          };
+      if (candidate.byTerm && typeof candidate.byTerm === 'object') {
+        for (const term of EXAM_TERMS) {
+          const termRows = sanitizeRowsArray(candidate.byTerm[term], defaults[term]);
+          if (termRows) {
+            merged[term] = termRows;
+          }
+        }
+      } else if (candidate.rows) {
+        const sanitized = sanitizeRowsArray(candidate.rows, defaults['Mid-Term Examination 2026']);
+        if (sanitized) {
+          merged['Mid-Term Examination 2026'] = sanitized;
         }
       }
+
+      return {
+        byTerm: merged,
+        publishedTimeLabel:
+          typeof candidate.publishedTimeLabel === 'string' ? candidate.publishedTimeLabel : null,
+      };
     }
   } catch {
-    // Fallback cleanly to initial demo dataset
+    // Fallback cleanly to initial dataset
   }
 
-  return { rows: cloneDefaultRows(), publishedTimeLabel: null, publishedAtIso: null };
+  return { byTerm: defaults, publishedTimeLabel: null };
 }
 
 function areExamRowsEqual(a: TeacherExamRow[], b: TeacherExamRow[]): boolean {
@@ -163,94 +255,149 @@ function formatCurrentTimeHHMM(date: Date): string {
   return `${hours}:${minutes}`;
 }
 
-function escapeCsvCell(value: string | number): string {
-  const text = String(value);
-  if (/[",\r\n]/.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
+interface ReportCardSubjectLine {
+  subject: string;
+  isPrimaryTeacherSubject: boolean;
+  theory: number;
+  practical: number;
+  total: number;
+  classAvg: number;
+  grade: string;
+  remark: RemarkLabel;
 }
 
-function getGradePillClasses(grade: string): string {
-  switch (grade) {
-    case 'A+':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf] dark:border-[#00a98d]/35';
-    case 'A':
-      return 'bg-blue-50 text-[#0066b3] border-blue-200/90 dark:bg-[#0066b3]/25 dark:text-[#60b0f4] dark:border-[#0066b3]/40';
-    case 'B+':
-      return 'bg-sky-50 text-sky-700 border-sky-200/90 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/35';
-    case 'B':
-      return 'bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-[#fec907]/15 dark:text-[#fec907] dark:border-[#fec907]/35';
-    case 'C':
-    case 'D':
-      return 'bg-orange-50 text-orange-700 border-orange-200/90 dark:bg-orange-500/20 dark:text-orange-300 dark:border-orange-500/35';
-    default:
-      return 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/35';
-  }
-}
+function buildStudentReportSubjects(
+  row: TeacherExamRow,
+  primarySubject: string,
+  sectionAvg: number
+): ReportCardSubjectLine[] {
+  const primaryTotal = row.theory + row.practical;
+  const seed = row.rollNo.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
-function getProgressBarColor(total: number): string {
-  if (total >= 90) return 'bg-[#00a98d]';
-  if (total >= 80) return 'bg-[#0066b3] dark:bg-[#38bdf8]';
-  if (total >= 70) return 'bg-[#fec907]';
-  if (total >= 50) return 'bg-orange-500';
-  return 'bg-rose-500';
+  const companionSpecs = [
+    { subject: 'Mathematics', offsetT: -2, offsetP: -1, avgOffset: -2.4 },
+    { subject: 'Physics', offsetT: -4, offsetP: 0, avgOffset: -3.1 },
+    { subject: 'English Language', offsetT: 1, offsetP: -1, avgOffset: 0.6 },
+    { subject: 'Urdu & Pakistan Studies', offsetT: -1, offsetP: 0, avgOffset: 1.2 },
+  ];
+
+  const primaryLine: ReportCardSubjectLine = {
+    subject: primarySubject,
+    isPrimaryTeacherSubject: true,
+    theory: row.theory,
+    practical: row.practical,
+    total: primaryTotal,
+    classAvg: Number(sectionAvg.toFixed(1)),
+    grade: calculateLetterGrade(primaryTotal),
+    remark: getAutomaticRemark(primaryTotal),
+  };
+
+  const companions: ReportCardSubjectLine[] = companionSpecs.map((spec, idx) => {
+    const jitter = ((seed + idx * 7) % 5) - 2;
+    const theory = clampMark(row.theory + spec.offsetT + jitter, MAX_THEORY);
+    const practical = clampMark(row.practical + spec.offsetP + (jitter > 0 ? 1 : 0), MAX_PRACTICAL);
+    const total = theory + practical;
+    const classAvg = Number(Math.min(96, Math.max(60, sectionAvg + spec.avgOffset)).toFixed(1));
+    return {
+      subject: spec.subject,
+      isPrimaryTeacherSubject: false,
+      theory,
+      practical,
+      total,
+      classAvg,
+      grade: calculateLetterGrade(total),
+      remark: getAutomaticRemark(total),
+    };
+  });
+
+  return [primaryLine, ...companions];
 }
 
 export function TeacherExamsGradingPage() {
-  const [initialPayload] = useState<PersistedExamPayload>(loadInitialExamState);
-  const [examRows, setExamRows] = useState<TeacherExamRow[]>(() =>
-    initialPayload.rows.map((row) => ({ ...row }))
-  );
-  const [lastPublishedRows, setLastPublishedRows] = useState<TeacherExamRow[]>(() =>
-    initialPayload.rows.map((row) => ({ ...row }))
-  );
+  const [initialLoaded] = useState(loadInitialExamState);
+  const [selectedTerm, setSelectedTerm] = useState<ExamTerm>('Mid-Term Examination 2026');
+  const [selectedClass, setSelectedClass] = useState<string>('All Sections');
+
+  const [rowsByTerm, setRowsByTerm] = useState<Record<ExamTerm, TeacherExamRow[]>>(() => ({
+    'Mid-Term Examination 2026': initialLoaded.byTerm['Mid-Term Examination 2026'].map((r) => ({ ...r })),
+    'Term 1 Assessment 2026': initialLoaded.byTerm['Term 1 Assessment 2026'].map((r) => ({ ...r })),
+    'Pre-Board Mock 2026': initialLoaded.byTerm['Pre-Board Mock 2026'].map((r) => ({ ...r })),
+  }));
+
+  const [publishedByTerm, setPublishedByTerm] = useState<Record<ExamTerm, TeacherExamRow[]>>(() => ({
+    'Mid-Term Examination 2026': initialLoaded.byTerm['Mid-Term Examination 2026'].map((r) => ({ ...r })),
+    'Term 1 Assessment 2026': initialLoaded.byTerm['Term 1 Assessment 2026'].map((r) => ({ ...r })),
+    'Pre-Board Mock 2026': initialLoaded.byTerm['Pre-Board Mock 2026'].map((r) => ({ ...r })),
+  }));
+
   const [publishedTimeLabel, setPublishedTimeLabel] = useState<string | null>(
-    initialPayload.publishedTimeLabel
+    initialLoaded.publishedTimeLabel
   );
-  const [classFilter, setClassFilter] = useState<ClassFilterOption>('All Classes');
   const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
-  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [previewStudentId, setPreviewStudentId] = useState<string>('');
   const [toast, setToast] = useState<ToastNotice | null>(null);
+
+  const currentTermRows = rowsByTerm[selectedTerm];
+  const lastPublishedRows = publishedByTerm[selectedTerm];
 
   // Auto-dismiss toast notifications
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
-    }, 4500);
+    }, 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Keyboard Escape handling for modal & toast
+  // Close report card modal on Escape
   useEffect(() => {
-    if (!resetModalOpen) return;
+    if (!reportModalOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setResetModalOpen(false);
+        setReportModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [resetModalOpen]);
+  }, [reportModalOpen]);
 
   const showToast = (title: string, detail?: string, kind: ToastNotice['kind'] = 'publish') => {
     setToast({ id: Date.now(), title, detail, kind });
   };
 
+  // Map classId -> TeacherClassSection for subject lookup
+  const classInfoById = useMemo(() => {
+    const map = new Map<string, (typeof INITIAL_TEACHER_CLASSES)[number]>();
+    for (const cls of INITIAL_TEACHER_CLASSES) {
+      map.set(cls.id, cls);
+    }
+    return map;
+  }, []);
+
+  // Compute live class averages per section from all rows in the active term
+  const sectionAverageMap = useMemo(() => {
+    const sums = new Map<string, { sum: number; count: number }>();
+    for (const row of currentTermRows) {
+      const total = row.theory + row.practical;
+      const prev = sums.get(row.classSection) ?? { sum: 0, count: 0 };
+      sums.set(row.classSection, { sum: prev.sum + total, count: prev.count + 1 });
+    }
+    const averages = new Map<string, number>();
+    sums.forEach((val, key) => {
+      averages.set(key, val.count > 0 ? val.sum / val.count : 0);
+    });
+    return averages;
+  }, [currentTermRows]);
+
   const filteredRows = useMemo(() => {
-    if (classFilter === 'All Classes') return examRows;
-    return examRows.filter((row) => row.classSection === classFilter);
-  }, [examRows, classFilter]);
+    if (selectedClass === 'All Sections') return currentTermRows;
+    return currentTermRows.filter((row) => row.classSection === selectedClass);
+  }, [currentTermRows, selectedClass]);
 
   const hasUnsavedChanges = useMemo(
-    () => !areExamRowsEqual(examRows, lastPublishedRows),
-    [examRows, lastPublishedRows]
-  );
-
-  const isDifferentFromDemo = useMemo(
-    () => !areExamRowsEqual(examRows, INITIAL_TEACHER_EXAMS) || publishedTimeLabel !== null,
-    [examRows, publishedTimeLabel]
+    () => !areExamRowsEqual(currentTermRows, lastPublishedRows),
+    [currentTermRows, lastPublishedRows]
   );
 
   const lastPublishedById = useMemo(() => {
@@ -261,79 +408,45 @@ export function TeacherExamsGradingPage() {
     return map;
   }, [lastPublishedRows]);
 
-  // Live analytics computed directly from visible rows as inputs change
-  const analytics = useMemo(() => {
+  const summaryStats = useMemo(() => {
     const count = filteredRows.length;
     if (count === 0) {
       return {
-        average: 0,
+        classAverage: 0,
         avgTheory: 0,
         avgPractical: 0,
-        highestScore: 0,
-        topStudentLabel: '—',
         passRate: 0,
         passedCount: 0,
         distinctionCount: 0,
-        aPlusCount: 0,
-        aCount: 0,
-        totalStudents: 0,
+        highestScore: 0,
       };
     }
 
     let totalSum = 0;
     let theorySum = 0;
     let practicalSum = 0;
-    let highestScore = -1;
-    let topStudents: TeacherExamRow[] = [];
     let passedCount = 0;
     let distinctionCount = 0;
-    let aPlusCount = 0;
-    let aCount = 0;
+    let highestScore = 0;
 
     for (const row of filteredRows) {
       const total = row.theory + row.practical;
       totalSum += total;
       theorySum += row.theory;
       practicalSum += row.practical;
-
-      if (total > highestScore) {
-        highestScore = total;
-        topStudents = [row];
-      } else if (total === highestScore) {
-        topStudents.push(row);
-      }
-
-      if (total >= PASS_THRESHOLD) {
-        passedCount += 1;
-      }
-
-      if (total >= DISTINCTION_THRESHOLD) {
-        distinctionCount += 1;
-        const grade = calculateLetterGrade(total);
-        if (grade === 'A+') aPlusCount += 1;
-        else if (grade === 'A') aCount += 1;
-      }
+      if (total >= PASS_THRESHOLD) passedCount += 1;
+      if (total >= 90) distinctionCount += 1;
+      if (total > highestScore) highestScore = total;
     }
 
-    const primaryTop = topStudents[0];
-    const topStudentLabel = primaryTop
-      ? topStudents.length > 1
-        ? `${primaryTop.studentName} +${topStudents.length - 1} tied`
-        : `${primaryTop.studentName} (${primaryTop.rollNo})`
-      : '—';
-
     return {
-      average: totalSum / count,
+      classAverage: totalSum / count,
       avgTheory: theorySum / count,
       avgPractical: practicalSum / count,
-      highestScore: Math.max(0, highestScore),
-      topStudentLabel,
       passRate: (passedCount / count) * 100,
       passedCount,
       distinctionCount,
-      aPlusCount,
-      aCount,
-      totalStudents: count,
+      highestScore,
     };
   }, [filteredRows]);
 
@@ -343,33 +456,37 @@ export function TeacherExamsGradingPage() {
     rawValue: string
   ) => {
     const max = field === 'theory' ? MAX_THEORY : MAX_PRACTICAL;
-    const draftKey = `${rowId}:${field}`;
+    const draftKey = `${selectedTerm}:${rowId}:${field}`;
 
     if (rawValue.trim() === '') {
       setDraftInputs((prev) => ({ ...prev, [draftKey]: '' }));
-      setExamRows((prev) =>
-        prev.map((row) => (row.id === rowId ? { ...row, [field]: 0 } : row))
-      );
+      setRowsByTerm((prev) => ({
+        ...prev,
+        [selectedTerm]: prev[selectedTerm].map((row) =>
+          row.id === rowId ? { ...row, [field]: 0 } : row
+        ),
+      }));
       return;
     }
 
     const digitsOnly = rawValue.replace(/[^\d]/g, '');
-    if (digitsOnly === '') {
-      return;
-    }
+    if (digitsOnly === '') return;
 
     const parsed = parseInt(digitsOnly, 10);
     if (Number.isNaN(parsed)) return;
 
     const clamped = clampMark(parsed, max);
     setDraftInputs((prev) => ({ ...prev, [draftKey]: String(clamped) }));
-    setExamRows((prev) =>
-      prev.map((row) => (row.id === rowId ? { ...row, [field]: clamped } : row))
-    );
+    setRowsByTerm((prev) => ({
+      ...prev,
+      [selectedTerm]: prev[selectedTerm].map((row) =>
+        row.id === rowId ? { ...row, [field]: clamped } : row
+      ),
+    }));
   };
 
   const handleMarkBlur = (rowId: string, field: 'theory' | 'practical') => {
-    const draftKey = `${rowId}:${field}`;
+    const draftKey = `${selectedTerm}:${rowId}:${field}`;
     setDraftInputs((prev) => {
       if (!(draftKey in prev)) return prev;
       const next = { ...prev };
@@ -384,17 +501,31 @@ export function TeacherExamsGradingPage() {
     }
   };
 
-  const handlePublishResults = () => {
+  const handleSaveAndPublish = () => {
     const now = new Date();
     const timeLabel = formatCurrentTimeHHMM(now);
-    const snapshot = examRows.map((row) => ({
-      ...row,
-      theory: clampMark(row.theory, MAX_THEORY),
-      practical: clampMark(row.practical, MAX_PRACTICAL),
-    }));
+
+    const sanitizedByTerm: Record<ExamTerm, TeacherExamRow[]> = {
+      'Mid-Term Examination 2026': rowsByTerm['Mid-Term Examination 2026'].map((row) => ({
+        ...row,
+        theory: clampMark(row.theory, MAX_THEORY),
+        practical: clampMark(row.practical, MAX_PRACTICAL),
+      })),
+      'Term 1 Assessment 2026': rowsByTerm['Term 1 Assessment 2026'].map((row) => ({
+        ...row,
+        theory: clampMark(row.theory, MAX_THEORY),
+        practical: clampMark(row.practical, MAX_PRACTICAL),
+      })),
+      'Pre-Board Mock 2026': rowsByTerm['Pre-Board Mock 2026'].map((row) => ({
+        ...row,
+        theory: clampMark(row.theory, MAX_THEORY),
+        practical: clampMark(row.practical, MAX_PRACTICAL),
+      })),
+    };
 
     const payload: PersistedExamPayload = {
-      rows: snapshot,
+      rows: sanitizedByTerm[selectedTerm],
+      byTerm: sanitizedByTerm,
       publishedTimeLabel: timeLabel,
       publishedAtIso: now.toISOString(),
     };
@@ -402,153 +533,128 @@ export function TeacherExamsGradingPage() {
     try {
       window.localStorage.setItem(TEACHER_STORAGE_KEYS.exams, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota errors gracefully
+      // Gracefully ignore storage quota restrictions
     }
 
     setDraftInputs({});
-    setExamRows(snapshot);
-    setLastPublishedRows(snapshot);
+    setRowsByTerm(sanitizedByTerm);
+    setPublishedByTerm(sanitizedByTerm);
     setPublishedTimeLabel(timeLabel);
 
-    const publishedCount = filteredRows.length;
-    const studentWord = publishedCount === 1 ? 'student' : 'students';
-    const scopeDetail =
-      classFilter === 'All Classes'
-        ? `${TEACHER_IDENTITY.campus} · Synced at ${timeLabel}`
-        : `${classFilter} · All ${snapshot.length} exam records synced at ${timeLabel}`;
-
+    const count = filteredRows.length;
     showToast(
-      `Mid-Term Examination results published for ${publishedCount} ${studentWord}!`,
-      scopeDetail,
+      `Results saved & published for ${count} ${count === 1 ? 'student' : 'students'}`,
+      `${selectedTerm} · ${selectedClass} · Synced at ${timeLabel}`,
       'publish'
     );
   };
 
-  const handleExportCsv = () => {
-    const headers = [
-      'Roll No',
-      'Student',
-      'Class',
-      'Theory (70)',
-      'Practical (30)',
-      'Total (100)',
-      'Grade',
-      'Status',
-    ];
-
-    const lines = [
-      headers.map(escapeCsvCell).join(','),
-      ...filteredRows.map((row) => {
-        const total = row.theory + row.practical;
-        const grade = calculateLetterGrade(total);
-        const status = total >= PASS_THRESHOLD ? 'Pass' : 'Fail';
-        return [
-          row.rollNo,
-          row.studentName,
-          row.classSection,
-          row.theory,
-          row.practical,
-          total,
-          grade,
-          status,
-        ]
-          .map(escapeCsvCell)
-          .join(',');
-      }),
-    ];
-
-    const csvContent = `\uFEFF${lines.join('\r\n')}`;
-    const slug = classFilter.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const fileName = `midterm-exam-marks-${slug}-2026.csv`;
-
-    try {
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-
-      showToast(
-        `CSV marks sheet exported (${filteredRows.length} ${
-          filteredRows.length === 1 ? 'record' : 'records'
-        })`,
-        fileName,
-        'export'
-      );
-    } catch {
-      showToast('Unable to export CSV in this browser session.', undefined, 'export');
-    }
-  };
-
-  const handleRequestReset = () => {
-    if (!isDifferentFromDemo) {
-      showToast(
-        'Marks are already at the default demo baseline.',
-        'Edit any Theory or Practical score to test live grading.',
-        'reset'
-      );
-      return;
-    }
-    setResetModalOpen(true);
-  };
-
-  const handleConfirmReset = () => {
-    const freshDefaults = cloneDefaultRows();
-    try {
-      window.localStorage.removeItem(TEACHER_STORAGE_KEYS.exams);
-    } catch {
-      // Ignore storage errors silently
-    }
+  const handleResetCurrentTerm = () => {
+    const freshDefaults = buildDefaultRowsForTerm(selectedTerm);
     setDraftInputs({});
-    setExamRows(freshDefaults);
-    setLastPublishedRows(freshDefaults);
-    setPublishedTimeLabel(null);
-    setResetModalOpen(false);
+    setRowsByTerm((prev) => ({
+      ...prev,
+      [selectedTerm]: freshDefaults,
+    }));
     showToast(
-      'Demo marks restored to default Mid-Term baseline.',
-      `${freshDefaults.length} student mark sheets reset`,
+      `Restored default baseline marks`,
+      `${selectedTerm} · Click "Save & Publish Results" to persist`,
       'reset'
     );
   };
 
+  const openReportCardModal = (studentId?: string) => {
+    const available = filteredRows.length > 0 ? filteredRows : currentTermRows;
+    const chosenId =
+      studentId && available.some((r) => r.id === studentId)
+        ? studentId
+        : available[0]?.id ?? '';
+    setPreviewStudentId(chosenId);
+    setReportModalOpen(true);
+  };
+
+  const modalStudentList = filteredRows.length > 0 ? filteredRows : currentTermRows;
+  const activePreviewStudent =
+    modalStudentList.find((r) => r.id === previewStudentId) ?? modalStudentList[0] ?? null;
+
+  const previewSubjectRows = useMemo(() => {
+    if (!activePreviewStudent) return [];
+    const cls = classInfoById.get(activePreviewStudent.classId);
+    const primarySubject = cls?.subject ?? 'Computer Science';
+    const secAvg = sectionAverageMap.get(activePreviewStudent.classSection) ?? 85;
+    return buildStudentReportSubjects(activePreviewStudent, primarySubject, secAvg);
+  }, [activePreviewStudent, classInfoById, sectionAverageMap]);
+
+  const previewOverall = useMemo(() => {
+    if (previewSubjectRows.length === 0) {
+      return {
+        obtained: 0,
+        maxTotal: 0,
+        percentage: 0,
+        grade: '—',
+        remark: 'Pass' as RemarkLabel,
+      };
+    }
+    const obtained = previewSubjectRows.reduce((sum, item) => sum + item.total, 0);
+    const maxTotal = previewSubjectRows.length * MAX_TOTAL;
+    const percentage = maxTotal > 0 ? (obtained / maxTotal) * 100 : 0;
+    return {
+      obtained,
+      maxTotal,
+      percentage,
+      grade: calculateLetterGrade(percentage),
+      remark: getAutomaticRemark(percentage),
+    };
+  }, [previewSubjectRows]);
+
+  const handlePrintReportCard = () => {
+    window.print();
+    if (activePreviewStudent) {
+      showToast(
+        `Print dialog opened for ${activePreviewStudent.studentName}`,
+        `${selectedTerm} · Official Report Card`,
+        'print'
+      );
+    }
+  };
+
   return (
     <div className="space-y-6 pb-8">
-      {/* Top Header Row */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      {/* Header Row */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
-          <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#0e2c62] dark:text-slate-50">
-            Exams &amp; Grading
+          <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            Exam Results &amp; Report Cards
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Enter and publish Mid-Term Examination marks (Max: 100).
+            Official verified marksheets, inline marks entry, and class benchmark comparisons.
           </p>
         </div>
 
-        {/* Right Controls */}
+        {/* Right Controls: Term Selector, Class Filter, Preview Report Card */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Class Filter Select */}
+          {/* Exam Term Dropdown */}
           <div className="relative">
-            <Filter
+            <Calendar
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500"
             />
             <select
-              value={classFilter}
-              onChange={(event) => setClassFilter(event.target.value as ClassFilterOption)}
-              aria-label="Filter marks by class"
-              className="appearance-none rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#0b1528] pl-9 pr-9 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 shadow-xs outline-none transition-colors hover:border-[#0066b3]/50 focus:border-[#0066b3] dark:focus:border-[#38bdf8] focus:ring-2 focus:ring-[#0066b3]/20 cursor-pointer"
+              value={selectedTerm}
+              onChange={(event) => {
+                setSelectedTerm(event.target.value as ExamTerm);
+                setDraftInputs({});
+              }}
+              aria-label="Select examination term"
+              className="appearance-none rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#0b1528] pl-9 pr-9 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 shadow-[0_1px_2px_rgba(14,44,98,0.04)] outline-none transition-colors hover:border-[#4857a8]/50 focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/20 cursor-pointer"
             >
-              {CLASS_FILTER_OPTIONS.map((option) => (
+              {EXAM_TERMS.map((term) => (
                 <option
-                  key={option}
-                  value={option}
+                  key={term}
+                  value={term}
                   className="bg-white dark:bg-[#0b1528] text-slate-900 dark:text-slate-100"
                 >
-                  {option}
+                  {term}
                 </option>
               ))}
             </select>
@@ -558,257 +664,168 @@ export function TeacherExamsGradingPage() {
             />
           </div>
 
-          {/* Export CSV Outline Button */}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#0b1528] px-3.5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-all hover:border-[#0066b3]/50 hover:text-[#0e2c62] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/70 active:scale-[0.98] cursor-pointer"
-          >
-            <Download className="h-4 w-4 text-[#0066b3] dark:text-[#38bdf8]" />
-            <span>Export CSV</span>
-          </button>
+          {/* Class Filter Dropdown */}
+          <div className="relative">
+            <Filter
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500"
+            />
+            <select
+              value={selectedClass}
+              onChange={(event) => setSelectedClass(event.target.value)}
+              aria-label="Filter marks by class section"
+              className="appearance-none rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#0b1528] pl-9 pr-9 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 shadow-[0_1px_2px_rgba(14,44,98,0.04)] outline-none transition-colors hover:border-[#4857a8]/50 focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/20 cursor-pointer"
+            >
+              <option
+                value="All Sections"
+                className="bg-white dark:bg-[#0b1528] text-slate-900 dark:text-slate-100"
+              >
+                All Sections
+              </option>
+              {INITIAL_TEACHER_CLASSES.map((cls) => (
+                <option
+                  key={cls.id}
+                  value={cls.classLabel}
+                  className="bg-white dark:bg-[#0b1528] text-slate-900 dark:text-slate-100"
+                >
+                  {cls.classLabel} · {cls.subject}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500"
+            />
+          </div>
 
-          {/* Primary Publish Results CTA */}
+          {/* Primary Indigo Button: Preview Report Card */}
           <button
             type="button"
-            onClick={handlePublishResults}
-            className="keep-white relative inline-flex items-center gap-2 rounded-xl bg-[#0e2c62] hover:bg-[#0066b3] dark:bg-[#0066b3] dark:hover:bg-[#0078d4] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all active:scale-[0.98] cursor-pointer"
+            onClick={() => openReportCardModal()}
+            className="keep-white inline-flex items-center gap-2 rounded-xl bg-[#4857a8] hover:bg-[#3c4a94] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all active:scale-[0.98] cursor-pointer"
           >
-            <CheckCircle2 className="h-4 w-4 text-white shrink-0" />
-            <span>Publish Results</span>
-            {hasUnsavedChanges && (
-              <span
-                aria-label="Unsaved changes pending publication"
-                className="ml-0.5 h-2 w-2 rounded-full bg-[#fec907] ring-2 ring-white/40"
-              />
-            )}
+            <FileText className="h-4 w-4 text-white shrink-0" />
+            <span>Preview Report Card</span>
           </button>
         </div>
       </div>
 
-      {/* Live Exam Analytics Mini-Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        {/* Class Average */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: MOTION_EASE, delay: 0.02 }}
-          className="rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-              Class Average
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4] shrink-0">
-              <BarChart3 className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#0e2c62] dark:text-slate-50">
-              {analytics.average.toFixed(1)}
-            </span>
-            <span className="font-mono-code text-xs font-medium text-slate-400 dark:text-slate-500">
-              / {MAX_TOTAL}
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-code truncate">
-            T: {analytics.avgTheory.toFixed(1)} · P: {analytics.avgPractical.toFixed(1)}
-          </p>
-        </motion.div>
-
-        {/* Highest Score */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: MOTION_EASE, delay: 0.06 }}
-          className="rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-              Highest Score
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#fec907]/20 text-amber-700 dark:bg-[#fec907]/15 dark:text-[#fec907] shrink-0">
-              <Trophy className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#0e2c62] dark:text-slate-50">
-              {analytics.highestScore}
-            </span>
-            <span className="font-mono-code text-xs font-medium text-slate-400 dark:text-slate-500">
-              / {MAX_TOTAL}
-            </span>
-          </div>
-          <p
-            title={analytics.topStudentLabel}
-            className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 truncate"
-          >
-            {analytics.topStudentLabel}
-          </p>
-        </motion.div>
-
-        {/* Pass Rate */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: MOTION_EASE, delay: 0.1 }}
-          className="rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-              Pass Rate
-            </span>
-            <span
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-xl shrink-0 ${
-                analytics.passRate < 100
-                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-                  : 'bg-[#00a98d]/12 text-[#008f77] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]'
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#0e2c62] dark:text-slate-50">
-              {Number.isInteger(analytics.passRate)
-                ? `${analytics.passRate}%`
-                : `${analytics.passRate.toFixed(1)}%`}
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-code truncate">
-            &ge; {PASS_THRESHOLD}% · {analytics.passedCount}/{analytics.totalStudents} passed
-          </p>
-        </motion.div>
-
-        {/* A+ / A Distinctions */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: MOTION_EASE, delay: 0.14 }}
-          className="rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-              A+ / A Distinctions
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0e2c62]/10 text-[#0e2c62] dark:bg-indigo-500/20 dark:text-indigo-300 shrink-0">
-              <Award className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#0e2c62] dark:text-slate-50">
-              {analytics.distinctionCount}
-            </span>
-            <span className="font-mono-code text-xs font-medium text-slate-400 dark:text-slate-500">
-              / {analytics.totalStudents}
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-code truncate">
-            {analytics.aPlusCount} A+ · {analytics.aCount} A (&ge; {DISTINCTION_THRESHOLD})
-          </p>
-        </motion.div>
-      </div>
-
-      {/* Interactive Mid-Term Marks Entry Table Card */}
+      {/* Main Marksheet Table Card */}
       <motion.section
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: MOTION_EASE, delay: 0.08 }}
-        aria-label="Mid-Term Examination Marks Table"
-        className="rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
+        transition={{ duration: 0.25, ease: MOTION_EASE }}
+        aria-label="Official Exam Marksheet Table"
+        className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0b1528] shadow-[0_1px_2px_rgba(14,44,98,0.04)] overflow-hidden"
       >
-        {/* Table Header Bar */}
+        {/* Card Subheader Bar */}
         <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="font-display text-base font-bold text-[#0e2c62] dark:text-slate-100">
-              Mid-Term Marks Register
-            </h3>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#4857a8]/10 text-[#4857a8] dark:bg-indigo-500/20 dark:text-indigo-300">
+                <Award className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                  {selectedTerm}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {selectedClass === 'All Sections'
+                    ? 'All Assigned Sections · Verified Marksheet'
+                    : `${selectedClass} · Verified Marksheet`}
+                </p>
+              </div>
+            </div>
 
-            <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 text-xs font-mono-code font-medium text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
               {filteredRows.length} {filteredRows.length === 1 ? 'student' : 'students'}
             </span>
 
-            {/* Published / Unsaved Status Pill */}
             {hasUnsavedChanges ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-[#fec907]/30 dark:bg-[#fec907]/15 dark:text-[#fec907]">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-[#fec907] animate-pulse" />
-                <span>Unsaved edits</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Unsaved changes</span>
               </span>
             ) : publishedTimeLabel ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:border-[#00a98d]/30 dark:bg-[#00a98d]/15 dark:text-[#2dd4bf]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span className="font-mono-code">Published · {publishedTimeLabel}</span>
+                <span>Published · {publishedTimeLabel}</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-500 dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-500 dark:border-slate-700/80 dark:bg-slate-900/60 dark:text-slate-400">
                 <Clock className="h-3.5 w-3.5" />
-                <span>Draft · Ready to publish</span>
+                <span>Ready to publish</span>
               </span>
             )}
           </div>
 
-          {/* Subtle Reset Demo Marks Action */}
-          <div className="flex items-center gap-3">
-            <span className="hidden md:inline text-xs font-mono-code text-slate-400 dark:text-slate-500">
+          <div className="flex items-center gap-2.5">
+            <span className="hidden md:inline text-xs text-slate-400 dark:text-slate-500">
               Theory 0–{MAX_THEORY} · Practical 0–{MAX_PRACTICAL}
             </span>
             <button
               type="button"
-              onClick={handleRequestReset}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+              onClick={handleResetCurrentTerm}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Demo Marks</span>
+              <span>Reset</span>
             </button>
           </div>
         </div>
 
-        {/* Marks Data Table */}
+        {/* Marksheet Data Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left">
+          <table className="w-full min-w-[860px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
+              <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/50">
                 <th
                   scope="col"
-                  className="py-3.5 pl-5 pr-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
-                >
-                  ROLL NO
-                </th>
-                <th
-                  scope="col"
-                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 pl-5 pr-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
                   STUDENT
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
                   CLASS
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
                   THEORY ({MAX_THEORY})
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
                   PRACTICAL ({MAX_PRACTICAL})
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
-                  TOTAL ({MAX_TOTAL})
+                  MARKS OBTAINED
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 pl-3 pr-5 text-right text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-400"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
+                >
+                  CLASS AVERAGE
+                </th>
+                <th
+                  scope="col"
+                  className="py-3.5 px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
                 >
                   GRADE
+                </th>
+                <th
+                  scope="col"
+                  className="py-3.5 pl-3 pr-5 text-right text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400"
+                >
+                  REMARKS
                 </th>
               </tr>
             </thead>
@@ -817,12 +834,12 @@ export function TeacherExamsGradingPage() {
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="py-12 px-5 text-center text-sm text-slate-500 dark:text-slate-400"
                   >
-                    No examination mark records found for{' '}
+                    No exam records available for{' '}
                     <span className="font-semibold text-slate-700 dark:text-slate-200">
-                      {classFilter}
+                      {selectedClass}
                     </span>
                     .
                   </td>
@@ -831,14 +848,19 @@ export function TeacherExamsGradingPage() {
                 filteredRows.map((row) => {
                   const total = row.theory + row.practical;
                   const grade = calculateLetterGrade(total);
+                  const remark = getAutomaticRemark(total);
+                  const classAvg = sectionAverageMap.get(row.classSection) ?? total;
+                  const deltaFromAvg = total - classAvg;
+                  const clsMeta = classInfoById.get(row.classId);
+
                   const savedRef = lastPublishedById.get(row.id);
                   const theoryChanged = savedRef !== undefined && savedRef.theory !== row.theory;
                   const practicalChanged =
                     savedRef !== undefined && savedRef.practical !== row.practical;
                   const rowChanged = theoryChanged || practicalChanged;
 
-                  const theoryDraftKey = `${row.id}:theory`;
-                  const practicalDraftKey = `${row.id}:practical`;
+                  const theoryDraftKey = `${selectedTerm}:${row.id}:theory`;
+                  const practicalDraftKey = `${selectedTerm}:${row.id}:practical`;
                   const theoryDisplayValue =
                     theoryDraftKey in draftInputs ? draftInputs[theoryDraftKey] : String(row.theory);
                   const practicalDisplayValue =
@@ -851,37 +873,46 @@ export function TeacherExamsGradingPage() {
                       key={row.id}
                       className={`group transition-colors ${
                         rowChanged
-                          ? 'bg-blue-50/35 dark:bg-[#0066b3]/[0.06] hover:bg-blue-50/60 dark:hover:bg-[#0066b3]/10'
+                          ? 'bg-indigo-50/35 dark:bg-indigo-500/[0.06] hover:bg-indigo-50/60 dark:hover:bg-indigo-500/10'
                           : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
                       }`}
                     >
-                      {/* ROLL NO */}
-                      <td className="py-3.5 pl-5 pr-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono-code text-xs font-semibold text-slate-600 dark:text-slate-300">
-                            {row.rollNo}
-                          </span>
-                          {rowChanged && (
-                            <span
-                              title="Edited since last publish"
-                              className="h-1.5 w-1.5 rounded-full bg-[#0066b3] dark:bg-[#38bdf8]"
-                            />
-                          )}
-                        </div>
-                      </td>
-
                       {/* STUDENT */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {row.studentName}
-                        </span>
+                      <td className="py-3.5 pl-5 pr-3 whitespace-nowrap">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#4857a8]/10 text-xs font-bold text-[#4857a8] dark:bg-indigo-500/20 dark:text-indigo-300">
+                            {getInitials(row.studentName)}
+                          </div>
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => openReportCardModal(row.id)}
+                              title={`Preview report card for ${row.studentName}`}
+                              className="text-left text-sm font-semibold text-slate-900 dark:text-slate-100 hover:text-[#4857a8] dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                            >
+                              {row.studentName}
+                            </button>
+                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="font-mono">{row.rollNo}</span>
+                              {rowChanged && (
+                                <span
+                                  title="Edited since last publish"
+                                  className="h-1.5 w-1.5 rounded-full bg-[#4857a8] dark:bg-indigo-400"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </div>
                       </td>
 
                       {/* CLASS */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="text-sm text-slate-500 dark:text-slate-400">
+                        <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
                           {row.classSection}
-                        </span>
+                        </div>
+                        <div className="text-xs text-slate-400 dark:text-slate-500">
+                          {clsMeta?.subject ?? 'Computer Science'}
+                        </div>
                       </td>
 
                       {/* THEORY (70) */}
@@ -898,12 +929,12 @@ export function TeacherExamsGradingPage() {
                             handleMarkChange(row.id, 'theory', event.target.value)
                           }
                           onBlur={() => handleMarkBlur(row.id, 'theory')}
-                          aria-label={`Theory marks out of ${MAX_THEORY} for ${row.studentName} (${row.rollNo})`}
-                          className={`w-22 rounded-xl border px-3 py-1.5 text-center font-mono-code text-sm font-semibold outline-none transition-all ${
+                          aria-label={`Theory marks out of ${MAX_THEORY} for ${row.studentName}`}
+                          className={`w-20 rounded-xl border px-3 py-1.5 text-center font-mono text-sm font-semibold outline-none transition-all ${
                             theoryChanged
-                              ? 'border-[#0066b3]/60 dark:border-[#38bdf8]/60 bg-white dark:bg-[#0d182e] text-[#0e2c62] dark:text-slate-100 ring-1 ring-[#0066b3]/15'
+                              ? 'border-[#4857a8]/60 dark:border-indigo-400/60 bg-white dark:bg-[#0d182e] text-[#4857a8] dark:text-indigo-200 ring-1 ring-[#4857a8]/15'
                               : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/60 text-slate-900 dark:text-slate-100'
-                          } hover:border-[#0066b3]/50 focus:bg-white dark:focus:bg-[#0d182e] focus:border-[#0066b3] dark:focus:border-[#38bdf8] focus:ring-2 focus:ring-[#0066b3]/20`}
+                          } hover:border-[#4857a8]/50 focus:bg-white dark:focus:bg-[#0d182e] focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/20`}
                         />
                       </td>
 
@@ -921,19 +952,19 @@ export function TeacherExamsGradingPage() {
                             handleMarkChange(row.id, 'practical', event.target.value)
                           }
                           onBlur={() => handleMarkBlur(row.id, 'practical')}
-                          aria-label={`Practical marks out of ${MAX_PRACTICAL} for ${row.studentName} (${row.rollNo})`}
-                          className={`w-22 rounded-xl border px-3 py-1.5 text-center font-mono-code text-sm font-semibold outline-none transition-all ${
+                          aria-label={`Practical marks out of ${MAX_PRACTICAL} for ${row.studentName}`}
+                          className={`w-20 rounded-xl border px-3 py-1.5 text-center font-mono text-sm font-semibold outline-none transition-all ${
                             practicalChanged
-                              ? 'border-[#0066b3]/60 dark:border-[#38bdf8]/60 bg-white dark:bg-[#0d182e] text-[#0e2c62] dark:text-slate-100 ring-1 ring-[#0066b3]/15'
+                              ? 'border-[#4857a8]/60 dark:border-indigo-400/60 bg-white dark:bg-[#0d182e] text-[#4857a8] dark:text-indigo-200 ring-1 ring-[#4857a8]/15'
                               : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/60 text-slate-900 dark:text-slate-100'
-                          } hover:border-[#0066b3]/50 focus:bg-white dark:focus:bg-[#0d182e] focus:border-[#0066b3] dark:focus:border-[#38bdf8] focus:ring-2 focus:ring-[#0066b3]/20`}
+                          } hover:border-[#4857a8]/50 focus:bg-white dark:focus:bg-[#0d182e] focus:border-[#4857a8] focus:ring-2 focus:ring-[#4857a8]/20`}
                         />
                       </td>
 
-                      {/* TOTAL (100) */}
+                      {/* MARKS OBTAINED */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex flex-col gap-1">
-                          <div className="font-mono-code text-sm">
+                        <div className="flex flex-col gap-1.5">
+                          <div className="font-mono text-sm">
                             <span className="font-bold text-slate-900 dark:text-slate-100">
                               {total}
                             </span>
@@ -942,7 +973,7 @@ export function TeacherExamsGradingPage() {
                               / {MAX_TOTAL}
                             </span>
                           </div>
-                          <div className="h-1 w-20 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div className="h-1.5 w-24 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${getProgressBarColor(
                                 total
@@ -953,14 +984,49 @@ export function TeacherExamsGradingPage() {
                         </div>
                       </td>
 
+                      {/* CLASS AVERAGE */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200">
+                            {classAvg.toFixed(1)}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                              deltaFromAvg >= 0
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+                            }`}
+                          >
+                            {deltaFromAvg >= 0 ? (
+                              <TrendingUp className="h-3 w-3" />
+                            ) : (
+                              <TrendingDown className="h-3 w-3" />
+                            )}
+                            {deltaFromAvg >= 0 ? '+' : ''}
+                            {deltaFromAvg.toFixed(1)}
+                          </span>
+                        </div>
+                      </td>
+
                       {/* GRADE */}
-                      <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex min-w-[44px] items-center justify-center rounded-full border px-2.5 py-0.5 font-mono-code text-xs font-bold transition-colors ${getGradePillClasses(
+                          className={`inline-flex min-w-[42px] items-center justify-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold transition-colors ${getGradePillClasses(
                             grade
                           )}`}
                         >
                           {grade}
+                        </span>
+                      </td>
+
+                      {/* REMARKS */}
+                      <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${getRemarkBadgeClasses(
+                            remark
+                          )}`}
+                        >
+                          {remark}
                         </span>
                       </td>
                     </tr>
@@ -971,100 +1037,368 @@ export function TeacherExamsGradingPage() {
           </table>
         </div>
 
-        {/* Grading Scale Legend Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-code text-slate-500 dark:text-slate-400">
-            <span className="font-sans font-semibold text-slate-600 dark:text-slate-300">
-              Grade Key:
-            </span>
-            <span>A+ &ge;90</span>
-            <span>A &ge;80</span>
-            <span>B+ &ge;75</span>
-            <span>B &ge;70</span>
-            <span>C &ge;60</span>
-            <span>D &ge;50</span>
-            <span className="text-rose-600 dark:text-rose-400">F &lt;50</span>
+        {/* Footer Bar: Class Average Summary + Save & Publish Results */}
+        <div className="px-5 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/45 flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold uppercase tracking-[0.06em] text-slate-400 dark:text-slate-500">
+                Class Avg
+              </span>
+              <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
+                {summaryStats.classAverage.toFixed(1)} / {MAX_TOTAL}
+              </span>
+              <span className="text-slate-400 dark:text-slate-500 font-mono">
+                (T: {summaryStats.avgTheory.toFixed(1)} · P: {summaryStats.avgPractical.toFixed(1)})
+              </span>
+            </div>
+
+            <span className="hidden sm:inline h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+            <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+              <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                Pass Rate:{' '}
+                <strong className="font-mono text-slate-900 dark:text-slate-100">
+                  {Number.isInteger(summaryStats.passRate)
+                    ? `${summaryStats.passRate}%`
+                    : `${summaryStats.passRate.toFixed(1)}%`}
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+              <Award className="h-3.5 w-3.5 text-[#4857a8] dark:text-indigo-400" />
+              <span>
+                Distinctions (&ge;90):{' '}
+                <strong className="font-mono text-slate-900 dark:text-slate-100">
+                  {summaryStats.distinctionCount}
+                </strong>
+              </span>
+            </div>
           </div>
 
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {TEACHER_IDENTITY.termLabel} · Mid-Term Assessment
-          </span>
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={handleSaveAndPublish}
+              className="keep-white relative inline-flex items-center gap-2 rounded-xl bg-[#4857a8] hover:bg-[#3c4a94] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Save className="h-4 w-4 text-white shrink-0" />
+              <span>Save &amp; Publish Results</span>
+              {hasUnsavedChanges && (
+                <span
+                  aria-label="Unsaved marks pending publication"
+                  className="ml-0.5 h-2 w-2 rounded-full bg-amber-300 ring-2 ring-white/40"
+                />
+              )}
+            </button>
+          </div>
         </div>
       </motion.section>
 
-      {/* Reset Demo Marks Confirmation Modal */}
+      {/* Printable Official Report Card Preview Modal */}
       <AnimatePresence>
-        {resetModalOpen && (
+        {reportModalOpen && activePreviewStudent && (
           <motion.div
-            key="reset-marks-modal"
+            key="report-card-preview-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="reset-marks-modal-title"
+            aria-labelledby="report-card-modal-title"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
           >
+            {/* Backdrop */}
             <div
-              onClick={() => setResetModalOpen(false)}
-              className="absolute inset-0 bg-slate-950/50 dark:bg-black/70 backdrop-blur-xs"
+              onClick={() => setReportModalOpen(false)}
+              className="fixed inset-0 bg-slate-950/55 dark:bg-black/75 backdrop-blur-xs print:hidden"
             />
+
+            {/* Modal Container */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              initial={{ opacity: 0, scale: 0.97, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.2, ease: MOTION_EASE }}
-              className="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/90 dark:border-slate-800 p-6 shadow-2xl"
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.24, ease: MOTION_EASE }}
+              className="relative z-10 w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0b1528] shadow-2xl print:max-h-none print:shadow-none print:border-0"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-[#fec907]/15 dark:text-[#fec907]">
-                    <AlertCircle className="h-5 w-5" />
-                  </div>
+              {/* Modal Top Toolbar (Hidden on print) */}
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-[#0b1528]/95 backdrop-blur-md px-5 py-3.5 print:hidden">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#4857a8]/10 text-[#4857a8] dark:bg-indigo-500/20 dark:text-indigo-300">
+                    <GraduationCap className="h-4 w-4" />
+                  </span>
                   <div>
-                    <h4
-                      id="reset-marks-modal-title"
-                      className="font-display text-base font-bold text-[#0e2c62] dark:text-slate-100"
+                    <h3
+                      id="report-card-modal-title"
+                      className="text-sm font-bold text-slate-900 dark:text-slate-100"
                     >
-                      Reset Demo Marks?
-                    </h4>
+                      Report Card Preview
+                    </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      This restores all Mid-Term Theory &amp; Practical scores.
+                      Switch student below or print official copy
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setResetModalOpen(false)}
-                  aria-label="Close confirmation dialog"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Student Selector inside modal */}
+                  <div className="relative">
+                    <select
+                      value={activePreviewStudent.id}
+                      onChange={(event) => setPreviewStudentId(event.target.value)}
+                      aria-label="Select student for report card preview"
+                      className="appearance-none rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/70 pl-3 pr-8 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-[#4857a8] cursor-pointer"
+                    >
+                      {modalStudentList.map((student) => (
+                        <option
+                          key={student.id}
+                          value={student.id}
+                          className="bg-white dark:bg-[#0b1528] text-slate-900 dark:text-slate-100"
+                        >
+                          {student.studentName} ({student.rollNo} · {student.classSection})
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400"
+                    />
+                  </div>
+
+                  {/* Print / Save PDF */}
+                  <button
+                    type="button"
+                    onClick={handlePrintReportCard}
+                    className="keep-white inline-flex items-center gap-1.5 rounded-xl bg-[#4857a8] hover:bg-[#3c4a94] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Print / Save PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReportModalOpen(false)}
+                    aria-label="Close report card preview"
+                    className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
-              <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                Any edited or published Mid-Term marks saved in this browser will be replaced with
-                the default campus demo mark sheet for all {INITIAL_TEACHER_EXAMS.length} students.
-              </p>
+              {/* Official Printable Report Card Sheet */}
+              <div className="p-6 sm:p-8 space-y-6 bg-white dark:bg-[#0b1528]">
+                {/* Campus Letterhead */}
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#4857a8] text-white shadow-sm">
+                      <BookOpen className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#4857a8] dark:text-indigo-400">
+                        Official Academic Transcript
+                      </p>
+                      <h4 className="mt-0.5 font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+                        The Educators — Al Ghafoor Campus
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Faisalabad · {TEACHER_IDENTITY.termLabel} · {selectedTerm}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="mt-6 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setResetModalOpen(false)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmReset}
-                  className="keep-white inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Reset Marks</span>
-                </button>
+                  {/* Overall Grade Badge */}
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5 self-start">
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500">
+                        Overall Grade
+                      </div>
+                      <div className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {previewOverall.percentage.toFixed(1)}%
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border font-mono text-base font-bold ${getGradePillClasses(
+                        previewOverall.grade
+                      )}`}
+                    >
+                      {previewOverall.grade}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Student Metadata Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-4">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+                      Student Name
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {activePreviewStudent.studentName}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+                      Roll Number
+                    </div>
+                    <div className="mt-0.5 font-mono text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {activePreviewStudent.rollNo}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+                      Class / Section
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {activePreviewStudent.classSection}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+                      Standing
+                    </div>
+                    <div className="mt-0.5">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getRemarkBadgeClasses(
+                          previewOverall.remark
+                        )}`}
+                      >
+                        {previewOverall.remark}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Subject Marks Breakdown Table */}
+                <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60">
+                        <th className="py-2.5 pl-4 pr-3 text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Subject
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Theory (70)
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Practical (30)
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Obtained
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Class Avg
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Grade
+                        </th>
+                        <th className="py-2.5 pl-2.5 pr-4 text-right text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-500 dark:text-slate-400">
+                          Remark
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/80 text-sm">
+                      {previewSubjectRows.map((item) => (
+                        <tr
+                          key={item.subject}
+                          className={
+                            item.isPrimaryTeacherSubject
+                              ? 'bg-indigo-50/40 dark:bg-indigo-500/[0.08]'
+                              : ''
+                          }
+                        >
+                          <td className="py-3 pl-4 pr-3 font-semibold text-slate-900 dark:text-slate-100">
+                            <div className="flex items-center gap-2">
+                              <span>{item.subject}</span>
+                              {item.isPrimaryTeacherSubject && (
+                                <span className="rounded-md bg-[#4857a8]/12 dark:bg-indigo-500/25 px-1.5 py-0.5 text-[10px] font-bold text-[#4857a8] dark:text-indigo-300">
+                                  Live Marks
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-2.5 text-center font-mono text-slate-700 dark:text-slate-300">
+                            {item.theory}
+                          </td>
+                          <td className="py-3 px-2.5 text-center font-mono text-slate-700 dark:text-slate-300">
+                            {item.practical}
+                          </td>
+                          <td className="py-3 px-2.5 text-center font-mono font-bold text-slate-900 dark:text-slate-100">
+                            {item.total} / {MAX_TOTAL}
+                          </td>
+                          <td className="py-3 px-2.5 text-center font-mono text-xs text-slate-500 dark:text-slate-400">
+                            {item.classAvg.toFixed(1)}
+                          </td>
+                          <td className="py-3 px-2.5 text-center">
+                            <span
+                              className={`inline-flex min-w-[36px] items-center justify-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold ${getGradePillClasses(
+                                item.grade
+                              )}`}
+                            >
+                              {item.grade}
+                            </span>
+                          </td>
+                          <td className="py-3 pl-2.5 pr-4 text-right text-xs font-medium text-slate-600 dark:text-slate-300">
+                            {item.remark}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 font-semibold">
+                        <td
+                          colSpan={3}
+                          className="py-3 pl-4 pr-3 text-xs uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400"
+                        >
+                          Aggregate Total
+                        </td>
+                        <td className="py-3 px-2.5 text-center font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {previewOverall.obtained} / {previewOverall.maxTotal}
+                        </td>
+                        <td className="py-3 px-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {previewOverall.percentage.toFixed(1)}%
+                        </td>
+                        <td className="py-3 px-2.5 text-center">
+                          <span
+                            className={`inline-flex min-w-[36px] items-center justify-center rounded-full border px-2 py-0.5 font-mono text-xs font-bold ${getGradePillClasses(
+                              previewOverall.grade
+                            )}`}
+                          >
+                            {previewOverall.grade}
+                          </span>
+                        </td>
+                        <td className="py-3 pl-2.5 pr-4 text-right text-xs font-bold text-[#4857a8] dark:text-indigo-300">
+                          {previewOverall.remark}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {/* Signatures Footer */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-dashed border-slate-200 dark:border-slate-800">
+                  <div>
+                    <div className="h-8 border-b border-slate-300 dark:border-slate-700 w-48" />
+                    <p className="mt-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      {TEACHER_IDENTITY.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {TEACHER_IDENTITY.designation}
+                    </p>
+                  </div>
+                  <div className="sm:text-right sm:flex sm:flex-col sm:items-end">
+                    <div className="h-8 border-b border-slate-300 dark:border-slate-700 w-48" />
+                    <p className="mt-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Mrs. Riffat Jabeen
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Principal · Al Ghafoor Campus, Faisalabad
+                    </p>
+                  </div>
+                </div>
               </div>
             </motion.div>
           </motion.div>
@@ -1078,26 +1412,26 @@ export function TeacherExamsGradingPage() {
             key={toast.id}
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ duration: 0.22, ease: MOTION_EASE }}
-            className="fixed bottom-5 right-5 z-50 w-[calc(100vw-2.5rem)] max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#0b1528]/95 backdrop-blur-md p-4 shadow-xl"
+            className="fixed bottom-5 right-5 z-50 w-[calc(100vw-2.5rem)] max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#0b1528]/95 backdrop-blur-md p-4 shadow-xl print:hidden"
           >
             <div className="flex items-start gap-3">
               <div
                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                   toast.kind === 'publish'
-                    ? 'bg-[#00a98d]/15 text-[#008f77] dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]'
-                    : toast.kind === 'export'
-                    ? 'bg-[#0066b3]/12 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#60b0f4]'
-                    : 'bg-amber-50 text-amber-700 dark:bg-[#fec907]/15 dark:text-[#fec907]'
+                    ? 'bg-emerald-50 text-emerald-600 dark:bg-[#00a98d]/20 dark:text-[#2dd4bf]'
+                    : toast.kind === 'print'
+                    ? 'bg-indigo-50 text-[#4857a8] dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
                 }`}
               >
                 {toast.kind === 'publish' ? (
                   <CheckCircle2 className="h-4 w-4" />
-                ) : toast.kind === 'export' ? (
-                  <Download className="h-4 w-4" />
+                ) : toast.kind === 'print' ? (
+                  <Printer className="h-4 w-4" />
                 ) : (
                   <RotateCcw className="h-4 w-4" />
                 )}
