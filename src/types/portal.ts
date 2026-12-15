@@ -22,7 +22,15 @@ export type PortalTab =
   | 'teacher-exams'
   | 'teacher-messages-ptm'
   | 'teacher-announcements'
-  | 'teacher-settings';
+  | 'teacher-settings'
+  | 'student-courses'
+  | 'student-homework'
+  | 'student-timetable'
+  | 'student-attendance'
+  | 'student-exams'
+  | 'student-library'
+  | 'student-announcements'
+  | 'student-settings';
 
 export interface RoleProfile {
   role: UserRole;

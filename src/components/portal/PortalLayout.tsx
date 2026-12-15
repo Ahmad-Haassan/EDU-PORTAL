@@ -25,6 +25,9 @@ import {
   FileText,
   Search,
   MessageSquare,
+  ClipboardList,
+  CalendarDays,
+  Library,
 } from 'lucide-react';
 import type { PortalTab, UserRole } from '../../types/portal';
 import { CAMPUS_INFO, ROLE_PROFILES } from '../../data/campusData';
@@ -32,7 +35,17 @@ import {
   INITIAL_TEACHER_NOTIFICATIONS,
   type TeacherNotificationItem,
 } from '../../data/teacherWorkspaceData';
+import {
+  INITIAL_STUDENT_ANNOUNCEMENTS,
+  INITIAL_STUDENT_HOMEWORK,
+  INITIAL_STUDENT_NOTIFICATIONS,
+  STUDENT_IDENTITY,
+  STUDENT_STORAGE_KEYS,
+  readStudentStorage,
+  type StudentNotificationItem,
+} from '../../data/studentWorkspaceData';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { EducatorsCrestSvg } from '../ui/EducatorsLogo';
 
 export interface PortalLayoutProps {
   role: UserRole;
@@ -214,6 +227,66 @@ const TEACHER_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+const STUDENT_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: 'overview',
+    label: 'Dashboard',
+    shortDesc: 'Student overview, classes & academic progress',
+    icon: Home,
+  },
+  {
+    id: 'student-courses',
+    label: 'My Courses & Subjects',
+    shortDesc: 'Enrolled subjects, syllabus progress & study notes',
+    icon: BookOpen,
+  },
+  {
+    id: 'student-homework',
+    label: 'Homework',
+    shortDesc: 'Pending assignments, submissions & teacher feedback',
+    icon: ClipboardList,
+    badge: '3 Due',
+    badgeTone: 'amber',
+  },
+  {
+    id: 'student-timetable',
+    label: 'Class Timetable',
+    shortDesc: 'Weekly period schedule & mid-term exam datesheet',
+    icon: CalendarDays,
+  },
+  {
+    id: 'student-attendance',
+    label: 'Attendance',
+    shortDesc: 'Monthly presence calendar, streaks & subject logs',
+    icon: Clock,
+  },
+  {
+    id: 'student-exams',
+    label: 'Exams & Report Card',
+    shortDesc: 'Verified term marksheets, GPA & printable transcript',
+    icon: Award,
+  },
+  {
+    id: 'student-library',
+    label: 'Library & Resources',
+    shortDesc: 'Issued library books, past papers & digital study guides',
+    icon: Library,
+  },
+  {
+    id: 'student-announcements',
+    label: 'Announcements',
+    shortDesc: 'Campus circulars, exam notices & holiday updates',
+    icon: Megaphone,
+    badgeTone: 'dot',
+  },
+  {
+    id: 'student-settings',
+    label: 'Settings',
+    shortDesc: 'Student profile, guardian info & alert preferences',
+    icon: Settings,
+  },
+];
+
 const TAB_META_FALLBACK: Record<PortalTab, { label: string; shortDesc: string }> = {
   overview: {
     label: 'Dashboard',
@@ -303,6 +376,38 @@ const TAB_META_FALLBACK: Record<PortalTab, { label: string; shortDesc: string }>
     label: 'Settings',
     shortDesc: 'Manage faculty profile, office hours & alert preferences',
   },
+  'student-courses': {
+    label: 'My Courses & Subjects',
+    shortDesc: 'Enrolled subjects, syllabus progress & study notes',
+  },
+  'student-homework': {
+    label: 'Homework',
+    shortDesc: 'Pending assignments, submissions & teacher feedback',
+  },
+  'student-timetable': {
+    label: 'Class Timetable',
+    shortDesc: 'Weekly period schedule & mid-term exam datesheet',
+  },
+  'student-attendance': {
+    label: 'Attendance',
+    shortDesc: 'Monthly presence calendar, streaks & subject logs',
+  },
+  'student-exams': {
+    label: 'Exams & Report Card',
+    shortDesc: 'Verified term marksheets, GPA & printable transcript',
+  },
+  'student-library': {
+    label: 'Library & Resources',
+    shortDesc: 'Issued library books, past papers & digital study guides',
+  },
+  'student-announcements': {
+    label: 'Announcements',
+    shortDesc: 'Campus circulars, exam notices & holiday updates',
+  },
+  'student-settings': {
+    label: 'Settings',
+    shortDesc: 'Student profile, guardian info & alert preferences',
+  },
 };
 
 const ROLE_OPTIONS: { id: UserRole; shortLabel: string; dotColor: string }[] = [
@@ -364,125 +469,10 @@ const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
 };
 
 /**
- * Authentic Official "The Educators" Shield Emblem (educators.edu.pk)
- * - Pointed heater shield with #00a98d teal-green outer frame & crisp white inner border
- * - Upper half: #0066b3 royal-blue sky with #fec907 golden rising half-sun & 7 radiating golden rays
- * - Lower half: #00a98d green hills divided by a winding white central pathway leading up to the sun
- * - Curved #0066b3 royal-blue scroll ribbon along the bottom tip
+ * Official "The Educators" Crest Emblem — matches the exact official shield logo.
  */
 function MiniCrestEmblem({ className = 'w-10 h-11' }: { className?: string }) {
-  const uid = useId().replace(/:/g, '');
-  const innerClipId = `edu-shield-inner-${uid}`;
-  const skyGradId = `edu-sky-${uid}`;
-  const hillGradId = `edu-hills-${uid}`;
-
-  const rayAngles = [-75, -50, -25, 0, 25, 50, 75];
-
-  return (
-    <svg
-      viewBox="0 0 64 74"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-label="The Educators Official Emblem"
-    >
-      <defs>
-        <clipPath id={innerClipId}>
-          <path d="M12.5 11.5H51.5V34.5C51.5 48.2 43.2 57.6 32 62.5C20.8 57.6 12.5 48.2 12.5 34.5V11.5Z" />
-        </clipPath>
-        <linearGradient id={skyGradId} x1="32" y1="10" x2="32" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#00559c" />
-          <stop offset="100%" stopColor="#0066b3" />
-        </linearGradient>
-        <linearGradient id={hillGradId} x1="32" y1="35" x2="32" y2="63" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#00b89a" />
-          <stop offset="100%" stopColor="#008c74" />
-        </linearGradient>
-      </defs>
-
-      {/* Outer Pointed Heater Shield (#00a98d Teal-Green Frame) */}
-      <path
-        d="M7 6.5H57V35C57 51.8 46.2 63.2 32 69C17.8 63.2 7 51.8 7 35V6.5Z"
-        fill="#00a98d"
-        stroke="#00c4a3"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-
-      {/* Crisp White Inner Border */}
-      <path
-        d="M10.5 9.5H53.5V34.7C53.5 49.4 44.3 59.5 32 64.7C19.7 59.5 10.5 49.4 10.5 34.7V9.5Z"
-        fill="#ffffff"
-      />
-
-      {/* Clipped Interior Artwork */}
-      <g clipPath={`url(#${innerClipId})`}>
-        <rect x="11" y="10" width="42" height="27" fill={`url(#${skyGradId})`} />
-
-        <g>
-          {rayAngles.map((deg) => {
-            const rad = ((deg - 90) * Math.PI) / 180;
-            const spread = 0.115;
-            const innerR = 9.8;
-            const outerR = 26;
-            const cx = 32;
-            const cy = 36;
-            const x1 = cx + Math.cos(rad - spread) * innerR;
-            const y1 = cy + Math.sin(rad - spread) * innerR;
-            const x2 = cx + Math.cos(rad) * outerR;
-            const y2 = cy + Math.sin(rad) * outerR;
-            const x3 = cx + Math.cos(rad + spread) * innerR;
-            const y3 = cy + Math.sin(rad + spread) * innerR;
-            return (
-              <polygon
-                key={deg}
-                points={`${x1.toFixed(2)},${y1.toFixed(2)} ${x2.toFixed(2)},${y2.toFixed(2)} ${x3.toFixed(2)},${y3.toFixed(2)}`}
-                fill="#fec907"
-              />
-            );
-          })}
-        </g>
-
-        <circle cx="32" cy="36.2" r="8.6" fill="#fec907" />
-
-        <path
-          d="M11 36.2C18 33.4 25.5 34.2 32 36.4C38.5 34.2 46 33.4 53 36.2V64H11V36.2Z"
-          fill={`url(#${hillGradId})`}
-        />
-        <path
-          d="M11 40.5C18.5 38.2 25.5 39.6 32 41.2C38.5 39.6 45.5 38.2 53 40.5V64H11V40.5Z"
-          fill="#00a98d"
-          opacity="0.72"
-        />
-
-        <path
-          d="M32 36.2C31.1 39.2 27.6 41.4 28.4 44.8C29.2 48.2 34.8 49.4 33.2 53.5C31.7 57.2 26.2 59.4 23.6 63.5H40.6C38.8 59.3 36.4 56.6 36.8 53.2C37.2 49.6 32.3 48.2 31.4 45.1C30.6 42.3 33.1 39.4 32 36.2Z"
-          fill="#ffffff"
-        />
-      </g>
-
-      {/* Curved Royal-Blue Scroll Ribbon (#0066b3) along the Bottom Tip */}
-      <g>
-        <path d="M9.5 55.8L15 58.6L13.4 63.5L7.6 60.2L9.5 55.8Z" fill="#0e2c62" />
-        <path d="M54.5 55.8L49 58.6L50.6 63.5L56.4 60.2L54.5 55.8Z" fill="#0e2c62" />
-
-        <path
-          d="M9 55.2C16.8 61.2 24.4 64.2 32 64.2C39.6 64.2 47.2 61.2 55 55.2L52.8 62.2C45.8 67.2 38.8 70.2 32 70.2C25.2 70.2 18.2 67.2 11.2 62.2L9 55.2Z"
-          fill="#0066b3"
-          stroke="#ffffff"
-          strokeWidth="1.15"
-          strokeLinejoin="round"
-        />
-
-        <path
-          d="M21.5 64.4C25.1 66.1 28.6 67 32 67C35.4 67 38.9 66.1 42.5 64.4"
-          stroke="#fec907"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
-  );
+  return <EducatorsCrestSvg className={className} showRibbon />;
 }
 
 export function PortalLayout({
@@ -505,18 +495,58 @@ export function PortalLayout({
   const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>(
     INITIAL_ADMIN_NOTIFICATIONS
   );
+  const [studentNotifOpen, setStudentNotifOpen] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentSearchFocused, setStudentSearchFocused] = useState(false);
+  const [studentNotifications, setStudentNotifications] = useState<StudentNotificationItem[]>(
+    INITIAL_STUDENT_NOTIFICATIONS
+  );
+  const [studentPendingHwCount, setStudentPendingHwCount] = useState<number>(() => {
+    const hwList = readStudentStorage(STUDENT_STORAGE_KEYS.homework, INITIAL_STUDENT_HOMEWORK);
+    return hwList.filter((item) => item.status === 'Pending').length;
+  });
+  const [studentHasUnreadAnn, setStudentHasUnreadAnn] = useState<boolean>(() => {
+    const annList = readStudentStorage(
+      STUDENT_STORAGE_KEYS.announcements,
+      INITIAL_STUDENT_ANNOUNCEMENTS
+    );
+    return annList.some((item) => item.unread);
+  });
   const notifRef = useRef<HTMLDivElement | null>(null);
   const adminNotifRef = useRef<HTMLDivElement | null>(null);
   const adminSearchRef = useRef<HTMLDivElement | null>(null);
+  const studentNotifRef = useRef<HTMLDivElement | null>(null);
+  const studentSearchRef = useRef<HTMLDivElement | null>(null);
 
   const profile = ROLE_PROFILES[role];
   const isAdmin = role === 'admin';
   const isTeacher = role === 'teacher';
-  const isCompactNav = isAdmin || isTeacher;
+  const isStudent = role === 'student';
+  const isCompactNav = isAdmin || isTeacher || isStudent;
+
+  const studentNavItems: NavItemConfig[] = STUDENT_NAV_ITEMS.map((item) => {
+    if (item.id === 'student-homework') {
+      return {
+        ...item,
+        badge: studentPendingHwCount > 0 ? `${studentPendingHwCount} Due` : undefined,
+        badgeTone: studentPendingHwCount > 0 ? 'amber' : undefined,
+      };
+    }
+    if (item.id === 'student-announcements') {
+      return {
+        ...item,
+        badgeTone: studentHasUnreadAnn ? 'dot' : undefined,
+      };
+    }
+    return item;
+  });
+
   const navItems = isAdmin
     ? ADMIN_NAV_ITEMS
     : isTeacher
     ? TEACHER_NAV_ITEMS
+    : isStudent
+    ? studentNavItems
     : STANDARD_NAV_ITEMS;
   const activeMeta =
     navItems.find((n) => n.id === activeTab) ??
@@ -525,6 +555,7 @@ export function PortalLayout({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const adminUnreadCount = adminNotifications.filter((n) => !n.read).length;
+  const studentUnreadCount = studentNotifications.filter((n) => !n.read).length;
 
   const adminSearchMatches = adminSearch.trim()
     ? ADMIN_NAV_ITEMS.filter(
@@ -533,6 +564,33 @@ export function PortalLayout({
           item.shortDesc.toLowerCase().includes(adminSearch.toLowerCase())
       )
     : [];
+
+  const studentSearchMatches = studentSearch.trim()
+    ? studentNavItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(studentSearch.toLowerCase()) ||
+          item.shortDesc.toLowerCase().includes(studentSearch.toLowerCase())
+      )
+    : [];
+
+  useEffect(() => {
+    const syncStudentBadges = () => {
+      const hwList = readStudentStorage(STUDENT_STORAGE_KEYS.homework, INITIAL_STUDENT_HOMEWORK);
+      setStudentPendingHwCount(hwList.filter((item) => item.status === 'Pending').length);
+      const annList = readStudentStorage(
+        STUDENT_STORAGE_KEYS.announcements,
+        INITIAL_STUDENT_ANNOUNCEMENTS
+      );
+      setStudentHasUnreadAnn(annList.some((item) => item.unread));
+    };
+
+    window.addEventListener('student-workspace-sync', syncStudentBadges);
+    window.addEventListener('storage', syncStudentBadges);
+    return () => {
+      window.removeEventListener('student-workspace-sync', syncStudentBadges);
+      window.removeEventListener('storage', syncStudentBadges);
+    };
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -546,7 +604,15 @@ export function PortalLayout({
   }, [mobileMenuOpen]);
 
   useEffect(() => {
-    if (!notifOpen && !adminNotifOpen && !adminSearchFocused) return;
+    if (
+      !notifOpen &&
+      !adminNotifOpen &&
+      !adminSearchFocused &&
+      !studentNotifOpen &&
+      !studentSearchFocused
+    ) {
+      return;
+    }
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (notifOpen && notifRef.current && !notifRef.current.contains(target)) {
@@ -562,12 +628,28 @@ export function PortalLayout({
       ) {
         setAdminSearchFocused(false);
       }
+      if (
+        studentNotifOpen &&
+        studentNotifRef.current &&
+        !studentNotifRef.current.contains(target)
+      ) {
+        setStudentNotifOpen(false);
+      }
+      if (
+        studentSearchFocused &&
+        studentSearchRef.current &&
+        !studentSearchRef.current.contains(target)
+      ) {
+        setStudentSearchFocused(false);
+      }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNotifOpen(false);
         setAdminNotifOpen(false);
         setAdminSearchFocused(false);
+        setStudentNotifOpen(false);
+        setStudentSearchFocused(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -576,7 +658,7 @@ export function PortalLayout({
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [notifOpen, adminNotifOpen, adminSearchFocused]);
+  }, [notifOpen, adminNotifOpen, adminSearchFocused, studentNotifOpen, studentSearchFocused]);
 
   const handleMarkAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -586,11 +668,23 @@ export function PortalLayout({
     setAdminNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
+  const handleMarkAllStudentRead = () => {
+    setStudentNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
   const handleAdminNotificationClick = (item: AdminNotificationItem) => {
     setAdminNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
     );
     setAdminNotifOpen(false);
+    onSelectTab(item.targetTab);
+  };
+
+  const handleStudentNotificationClick = (item: StudentNotificationItem) => {
+    setStudentNotifications((prev) =>
+      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+    );
+    setStudentNotifOpen(false);
     onSelectTab(item.targetTab);
   };
 
@@ -614,30 +708,53 @@ export function PortalLayout({
     onLogout();
   };
 
-  const renderMidnightSidebarContent = (isMobile = false, variant: 'admin' | 'teacher' = 'admin') => {
-    const items = variant === 'admin' ? ADMIN_NAV_ITEMS : TEACHER_NAV_ITEMS;
+  const renderMidnightSidebarContent = (
+    isMobile = false,
+    variant: 'admin' | 'teacher' | 'student' = 'admin'
+  ) => {
+    const items =
+      variant === 'admin'
+        ? ADMIN_NAV_ITEMS
+        : variant === 'teacher'
+        ? TEACHER_NAV_ITEMS
+        : studentNavItems;
     const subtitle =
       variant === 'admin'
         ? 'Admin Control Center · Al Ghafoor'
-        : 'Teacher Companion · Al Ghafoor';
+        : variant === 'teacher'
+        ? 'Teacher Companion · Al Ghafoor'
+        : 'Student Workspace · Al Ghafoor';
     const navAria =
-      variant === 'admin' ? 'Admin Control Center Navigation' : 'Teacher Companion Navigation';
+      variant === 'admin'
+        ? 'Admin Control Center Navigation'
+        : variant === 'teacher'
+        ? 'Teacher Companion Navigation'
+        : 'Student Workspace Navigation';
     const activePillId =
       variant === 'admin'
         ? isMobile
           ? 'adminSidebarActivePillMobile'
           : 'adminSidebarActivePill'
+        : variant === 'teacher'
+        ? isMobile
+          ? 'teacherSidebarActivePillMobile'
+          : 'teacherSidebarActivePill'
         : isMobile
-        ? 'teacherSidebarActivePillMobile'
-        : 'teacherSidebarActivePill';
+        ? 'studentSidebarActivePillMobile'
+        : 'studentSidebarActivePill';
     const rolePillId =
       variant === 'admin'
         ? isMobile
           ? 'adminRolePillMobile'
           : 'adminRolePill'
+        : variant === 'teacher'
+        ? isMobile
+          ? 'teacherRolePillMobile'
+          : 'teacherRolePill'
         : isMobile
-        ? 'teacherRolePillMobile'
-        : 'teacherRolePill';
+        ? 'studentRolePillMobile'
+        : 'studentRolePill';
+    const activePillBg = variant === 'student' ? 'bg-[#3F5AA6]' : 'bg-[#4857a8]';
 
     return (
       <div className="flex flex-col h-full bg-[#141933] text-slate-200 border-r border-white/[0.08] select-none">
@@ -692,7 +809,7 @@ export function PortalLayout({
                   <motion.div
                     layoutId={activePillId}
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-xl bg-[#4857a8] shadow-sm"
+                    className={`absolute inset-0 rounded-xl ${activePillBg} shadow-sm`}
                   />
                 )}
 
@@ -771,7 +888,7 @@ export function PortalLayout({
                     <motion.div
                       layoutId={rolePillId}
                       transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                      className="absolute inset-0 rounded-lg bg-[#4857a8] shadow-xs"
+                      className={`absolute inset-0 rounded-lg ${activePillBg} shadow-xs`}
                     />
                   )}
                   <span className="relative z-10 truncate">{opt.shortLabel}</span>
@@ -790,6 +907,9 @@ export function PortalLayout({
     }
     if (isTeacher) {
       return renderMidnightSidebarContent(isMobile, 'teacher');
+    }
+    if (isStudent) {
+      return renderMidnightSidebarContent(isMobile, 'student');
     }
 
     return (
@@ -985,7 +1105,7 @@ export function PortalLayout({
   return (
     <div
       className={`min-h-screen w-full ${
-        isAdmin ? 'bg-[#f4f6fb] dark:bg-[#050b18]' : 'bg-[#f8fafc] dark:bg-[#050b18]'
+        isAdmin || isStudent ? 'bg-[#f4f6fb] dark:bg-[#050b18]' : 'bg-[#f8fafc] dark:bg-[#050b18]'
       } text-slate-900 dark:text-slate-100 flex overflow-x-hidden relative transition-colors duration-200`}
     >
       {/* Desktop Sticky Sidebar */}
@@ -1047,7 +1167,7 @@ export function PortalLayout({
                     }}
                     placeholder="Quick search students, teachers, invoices, or classes..."
                     aria-label="Quick search students, teachers, invoices, or classes"
-                    className="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-100/85 dark:bg-slate-800/70 border border-transparent focus:border-[#4857a8]/40 dark:focus:border-indigo-400/50 focus:bg-white dark:focus:bg-[#0d182e] text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#4857a8]/15 transition-all"
+                    className="w-full min-w-0 h-10 pl-10 pr-4 rounded-xl bg-slate-100/85 dark:bg-slate-800/70 border border-transparent focus:border-[#4857a8]/40 dark:focus:border-indigo-400/50 focus:bg-white dark:focus:bg-[#0d182e] text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#4857a8]/15 transition-all"
                   />
 
                   <AnimatePresence>
@@ -1106,7 +1226,7 @@ export function PortalLayout({
               {/* Right: Session Pill + ThemeToggle + Notification Bell + Principal Chip + Ask Campus AI */}
               <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 {/* Session 2026–2027 Pill */}
-                <div className="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#eef1fa] dark:bg-indigo-500/15 border border-[#dfe5f7] dark:border-indigo-500/25 text-xs font-semibold text-[#3f4d97] dark:text-indigo-300">
+                <div className="hidden 2xl:inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-xl bg-[#eef1fa] dark:bg-indigo-500/15 border border-[#dfe5f7] dark:border-indigo-500/25 text-xs font-semibold text-[#3f4d97] dark:text-indigo-300">
                   <Calendar className="w-3.5 h-3.5 shrink-0" />
                   <span>Session 2026–2027</span>
                 </div>
@@ -1230,6 +1350,234 @@ export function PortalLayout({
                   whileTap={{ scale: 0.98 }}
                   onClick={onOpenAssistantDrawer}
                   className="keep-white inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-[#4857a8] hover:bg-[#3d4b96] shadow-xs transition-all cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Ask Campus AI</span>
+                  <span className="sm:hidden">AI</span>
+                </motion.button>
+              </div>
+            </div>
+          </header>
+        ) : isStudent ? (
+          <header className="sticky top-0 z-20 bg-white dark:bg-[#091224] border-b border-slate-200/80 dark:border-slate-800 transition-colors duration-200">
+            <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-7 h-16 flex items-center justify-between gap-3">
+              {/* Left: Mobile Menu Trigger + Global Student Search Input */}
+              <div className="flex items-center gap-3 flex-1 min-w-0 max-w-xl">
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
+                  aria-label="Open navigation menu"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+
+                <div ref={studentSearchRef} className="relative flex-1 min-w-0">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onFocus={() => setStudentSearchFocused(true)}
+                    onChange={(e) => {
+                      setStudentSearch(e.target.value);
+                      setStudentSearchFocused(true);
+                    }}
+                    placeholder="Search subjects, homework, notes, or library books..."
+                    aria-label="Search subjects, homework, notes, or library books"
+                    className="w-full min-w-0 h-10 pl-10 pr-4 rounded-xl bg-slate-100/85 dark:bg-slate-800/70 border border-transparent focus:border-[#3F5AA6]/40 dark:focus:border-indigo-400/50 focus:bg-white dark:focus:bg-[#0d182e] text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#3F5AA6]/15 transition-all"
+                  />
+
+                  <AnimatePresence>
+                    {studentSearchFocused && studentSearch.trim().length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        transition={{ duration: 0.14 }}
+                        className="absolute left-0 right-0 mt-2 rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/90 dark:border-slate-800 shadow-xl overflow-hidden z-40"
+                      >
+                        <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          Jump to Module
+                        </div>
+                        {studentSearchMatches.length > 0 ? (
+                          <div className="py-1">
+                            {studentSearchMatches.map((match) => {
+                              const MatchIcon = match.icon;
+                              return (
+                                <button
+                                  key={match.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onSelectTab(match.id);
+                                    setStudentSearch('');
+                                    setStudentSearchFocused(false);
+                                  }}
+                                  className="w-full flex items-center gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                                >
+                                  <div className="w-8 h-8 rounded-lg bg-[#eef1fa] dark:bg-indigo-500/15 text-[#3F5AA6] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                    <MatchIcon className="w-4 h-4" />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                      {match.label}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                      {match.shortDesc}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
+                            No matching student modules for &ldquo;{studentSearch}&rdquo;. Try courses, homework, timetable, or library.
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* Right: Academic Year + Checked In + ThemeToggle + Notifications + Student Chip + Ask Campus AI */}
+              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                {/* Academic Year Pill */}
+                <div className="hidden 2xl:inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-xl bg-[#eef1fa] dark:bg-indigo-500/15 border border-[#dfe5f7] dark:border-indigo-500/25 text-xs font-semibold text-[#3F5AA6] dark:text-indigo-300">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>Academic Year: {STUDENT_IDENTITY.academicYear}</span>
+                </div>
+
+                {/* Live Checked In Pill */}
+                <div className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  <span>Checked In</span>
+                </div>
+
+                {/* Light / Dark Mode Toggle */}
+                <ThemeToggle className="hidden sm:inline-flex" />
+                <ThemeToggle compact className="sm:hidden" />
+
+                {/* Student Notifications Bell Dropdown */}
+                <div ref={studentNotifRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setStudentNotifOpen((prev) => !prev)}
+                    aria-label="Student notifications"
+                    aria-expanded={studentNotifOpen}
+                    className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-[18px] h-[18px]" />
+                    {studentUnreadCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#091224]" />
+                    )}
+                  </button>
+
+                  <AnimatePresence>
+                    {studentNotifOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                        transition={{ duration: 0.16 }}
+                        className="absolute right-0 mt-2 w-80 sm:w-88 rounded-2xl bg-white dark:bg-[#0b1528] border border-slate-200/90 dark:border-slate-800 shadow-xl overflow-hidden z-40"
+                      >
+                        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                              Student Alerts
+                            </span>
+                            {studentUnreadCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+                                {studentUnreadCount} new
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleMarkAllStudentRead}
+                            className="text-xs font-semibold text-[#3F5AA6] dark:text-indigo-400 hover:underline cursor-pointer"
+                          >
+                            Mark read
+                          </button>
+                        </div>
+
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-72 overflow-y-auto">
+                          {studentNotifications.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleStudentNotificationClick(item)}
+                              className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer ${
+                                !item.read ? 'bg-[#eef1fa]/50 dark:bg-indigo-500/10' : ''
+                              }`}
+                            >
+                              <div
+                                className={`mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                  item.tone === 'amber'
+                                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
+                                    : item.tone === 'emerald'
+                                    ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                    : 'bg-[#eef1fa] text-[#3F5AA6] dark:bg-indigo-500/15 dark:text-indigo-300'
+                                }`}
+                              >
+                                {item.tone === 'amber' ? (
+                                  <ClipboardList className="w-4 h-4" />
+                                ) : item.tone === 'emerald' ? (
+                                  <CalendarDays className="w-4 h-4" />
+                                ) : (
+                                  <Award className="w-4 h-4" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                                  {item.title}
+                                  {item.highlight && (
+                                    <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#eef1fa] text-[#3F5AA6] dark:bg-indigo-500/20 dark:text-indigo-300">
+                                      {item.highlight}
+                                    </span>
+                                  )}
+                                </p>
+                                <p className="text-[10.5px] text-slate-400 dark:text-slate-500 mt-1">
+                                  {item.timeAgo}
+                                </p>
+                              </div>
+                              {!item.read && (
+                                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#3F5AA6] dark:bg-indigo-400 shrink-0" />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Student Profile Chip */}
+                <div className="hidden md:flex items-center gap-2.5 pl-2 pr-2.5 py-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d182e]">
+                  <div className="keep-white w-8 h-8 rounded-full bg-gradient-to-br from-[#141933] to-[#3F5AA6] text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-xs">
+                    {STUDENT_IDENTITY.initials}
+                  </div>
+                  <div className="leading-tight">
+                    <p className="text-[12.5px] font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      {STUDENT_IDENTITY.name}
+                    </p>
+                    <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {STUDENT_IDENTITY.gradeSection} • {STUDENT_IDENTITY.rollNo}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Ask Campus AI Button */}
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={onOpenAssistantDrawer}
+                  className="keep-white inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-[#3F5AA6] hover:bg-[#354c8f] shadow-xs transition-all cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">Ask Campus AI</span>
@@ -1386,7 +1734,7 @@ export function PortalLayout({
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={onOpenAssistantDrawer}
-                className="keep-white inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold text-white bg-gradient-to-r from-[#0066b3] to-[#00a98d] hover:brightness-105 shadow-xs transition-all cursor-pointer"
+                className="keep-white brand-gradient inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold text-white hover:brightness-105 shadow-xs transition-all cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Ask Campus AI</span>
@@ -1412,7 +1760,9 @@ export function PortalLayout({
         {/* Scrollable Workspace Content */}
         <main
           className={`portal-adaptive-scope flex-1 w-full ${
-            isAdmin ? 'max-w-[1440px] px-4 sm:px-6 lg:px-7 py-6' : 'max-w-[1400px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
+            isAdmin || isStudent
+              ? 'max-w-[1440px] px-4 sm:px-6 lg:px-7 py-6'
+              : 'max-w-[1400px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8'
           } mx-auto min-w-0`}
         >
           {children}

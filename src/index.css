@@ -2,26 +2,153 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  :root {
+  :root,
+  :root[data-color-mode='teal'] {
     color-scheme: light;
     --educators-navy: #0e2c62;
     --educators-royal: #0066b3;
     --educators-teal: #00a98d;
     --educators-gold: #fec907;
-    --surface-bg: #f8fafc;
+    --brand-primary: #00a98d;
+    --brand-solid: #00a98d;
+    --brand-secondary: #0066b3;
+    --brand-accent: #008f77;
+    --brand-text: #008f77;
+    --brand-secondary-text: #0066b3;
+    --brand-soft: rgba(0, 169, 141, 0.12);
+    --brand-border: rgba(0, 169, 141, 0.28);
+    --brand-glow: rgba(0, 169, 141, 0.2);
+    --surface-bg: #f3faf8;
     --surface-elevated: #ffffff;
+    --sidebar-bg: #072320;
     --surface-text: #0f172a;
     --surface-muted: #475569;
-    --surface-border: rgba(14, 44, 98, 0.1);
+    --surface-border: rgba(0, 169, 141, 0.15);
   }
 
-  .dark {
+  :root[data-color-mode='royal'] {
+    --brand-primary: #0066b3;
+    --brand-solid: #0066b3;
+    --brand-secondary: #0c82d6;
+    --brand-accent: #00559c;
+    --brand-text: #0066b3;
+    --brand-secondary-text: #0c82d6;
+    --brand-soft: rgba(0, 102, 179, 0.12);
+    --brand-border: rgba(0, 102, 179, 0.28);
+    --brand-glow: rgba(0, 102, 179, 0.22);
+    --surface-bg: #f1f7fe;
+    --surface-elevated: #ffffff;
+    --sidebar-bg: #071b36;
+    --surface-border: rgba(0, 102, 179, 0.15);
+  }
+
+  :root[data-color-mode='navy'] {
+    --brand-primary: #0e2c62;
+    --brand-solid: #0e2c62;
+    --brand-secondary: #3b66b8;
+    --brand-accent: #1b428a;
+    --brand-text: #0e2c62;
+    --brand-secondary-text: #2a4f96;
+    --brand-soft: rgba(14, 44, 98, 0.11);
+    --brand-border: rgba(14, 44, 98, 0.26);
+    --brand-glow: rgba(14, 44, 98, 0.2);
+    --surface-bg: #f2f5fb;
+    --surface-elevated: #ffffff;
+    --sidebar-bg: #0c1738;
+    --surface-border: rgba(14, 44, 98, 0.15);
+  }
+
+  :root[data-color-mode='gold'] {
+    --brand-primary: #d99b00;
+    --brand-solid: #b87d00;
+    --brand-secondary: #eab308;
+    --brand-accent: #9a6700;
+    --brand-text: #a16207;
+    --brand-secondary-text: #c28000;
+    --brand-soft: rgba(254, 201, 7, 0.18);
+    --brand-border: rgba(217, 155, 0, 0.34);
+    --brand-glow: rgba(254, 201, 7, 0.26);
+    --surface-bg: #fdf9ed;
+    --surface-elevated: #ffffff;
+    --sidebar-bg: #221906;
+    --surface-border: rgba(217, 155, 0, 0.18);
+  }
+
+  .dark,
+  .dark[data-color-mode='teal'] {
     color-scheme: dark;
-    --surface-bg: #050b18;
-    --surface-elevated: #0b162c;
-    --surface-text: #f1f5f9;
-    --surface-muted: #94a3b8;
-    --surface-border: rgba(0, 169, 141, 0.18);
+    --brand-primary: #2ea895;
+    --brand-solid: #1f7f70;
+    --brand-secondary: #3b82a6;
+    --brand-accent: #196b5e;
+    --brand-text: #5ec2b1;
+    --brand-secondary-text: #7fb4d4;
+    --brand-soft: rgba(46, 168, 149, 0.13);
+    --brand-border: rgba(255, 255, 255, 0.11);
+    --brand-glow: rgba(0, 0, 0, 0.32);
+    --surface-bg: #121316;
+    --surface-elevated: #1a1c20;
+    --surface-subtle: #22252b;
+    --sidebar-bg: #15171b;
+    --surface-text: #f3f4f6;
+    --surface-muted: #9ca3af;
+    --surface-border: rgba(255, 255, 255, 0.08);
+  }
+
+  .dark[data-color-mode='royal'] {
+    --brand-primary: #4f86c6;
+    --brand-solid: #2f629e;
+    --brand-secondary: #5c94d4;
+    --brand-accent: #265185;
+    --brand-text: #82b0e6;
+    --brand-secondary-text: #a1c4ec;
+    --brand-soft: rgba(79, 134, 198, 0.14);
+    --brand-border: rgba(255, 255, 255, 0.11);
+    --brand-glow: rgba(0, 0, 0, 0.32);
+    --surface-bg: #121316;
+    --surface-elevated: #1a1c20;
+    --surface-subtle: #22252b;
+    --sidebar-bg: #15171b;
+    --surface-border: rgba(255, 255, 255, 0.08);
+  }
+
+  .dark[data-color-mode='navy'] {
+    --brand-primary: #6c7db8;
+    --brand-solid: #3f5291;
+    --brand-secondary: #5b6ea8;
+    --brand-accent: #34447a;
+    --brand-text: #9aa9db;
+    --brand-secondary-text: #b4c0e6;
+    --brand-soft: rgba(108, 125, 184, 0.14);
+    --brand-border: rgba(255, 255, 255, 0.11);
+    --brand-glow: rgba(0, 0, 0, 0.32);
+    --surface-bg: #121316;
+    --surface-elevated: #1a1c20;
+    --surface-subtle: #22252b;
+    --sidebar-bg: #15171b;
+    --surface-border: rgba(255, 255, 255, 0.08);
+  }
+
+  .dark[data-color-mode='gold'] {
+    --brand-primary: #c99a2e;
+    --brand-solid: #9c741b;
+    --brand-secondary: #d4a843;
+    --brand-accent: #826015;
+    --brand-text: #e0b95a;
+    --brand-secondary-text: #ebd089;
+    --brand-soft: rgba(201, 154, 46, 0.14);
+    --brand-border: rgba(255, 255, 255, 0.11);
+    --brand-glow: rgba(0, 0, 0, 0.32);
+    --surface-bg: #131315;
+    --surface-elevated: #1b1b1e;
+    --surface-subtle: #232327;
+    --sidebar-bg: #161619;
+    --surface-border: rgba(255, 255, 255, 0.08);
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--surface-text);
   }
 
   html {
@@ -58,18 +185,18 @@
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
-/* Subtle architectural grid — Light & Dark adaptive */
+/* Subtle architectural grid — Color-mode & Light/Dark adaptive */
 .bg-architectural-grid {
   background-image:
-    linear-gradient(to right, rgba(0, 102, 179, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 169, 141, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, var(--brand-soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--surface-border) 1px, transparent 1px);
   background-size: 56px 56px;
 }
 
 .dark .bg-architectural-grid {
   background-image:
-    linear-gradient(to right, rgba(0, 169, 141, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 102, 179, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, var(--brand-soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--surface-border) 1px, transparent 1px);
 }
 
 /* Editorial dot pattern */
@@ -91,18 +218,16 @@
   );
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(14, 44, 98, 0.09);
-  box-shadow: 0 10px 28px -16px rgba(14, 44, 98, 0.14);
+  border: 1px solid var(--surface-border);
+  box-shadow: 0 10px 28px -16px var(--brand-glow);
 }
 
 .dark .glass-panel {
-  background: linear-gradient(
-    145deg,
-    rgba(11, 24, 50, 0.8) 0%,
-    rgba(6, 14, 30, 0.92) 100%
-  );
-  border: 1px solid rgba(0, 169, 141, 0.18);
-  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.6);
+  background: var(--surface-elevated);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--surface-border);
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.35);
 }
 
 .glass-panel-hover {
@@ -110,13 +235,23 @@
 }
 
 .glass-panel-hover:hover {
-  border-color: rgba(0, 169, 141, 0.45);
-  box-shadow: 0 16px 36px -18px rgba(0, 102, 179, 0.2);
+  border-color: var(--brand-border);
+  box-shadow: 0 16px 36px -18px var(--brand-glow);
 }
 
 .dark .glass-panel-hover:hover {
-  border-color: rgba(0, 169, 141, 0.48);
-  box-shadow: 0 18px 40px -18px rgba(0, 102, 179, 0.45);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.45);
+}
+
+/* Active logo color mode gradient & ring utilities */
+.brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-primary), var(--brand-secondary));
+}
+
+.brand-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface-elevated), 0 0 0 4px var(--brand-primary);
 }
 
 /* GPU-only subtle scroll indicator nudge */
@@ -143,24 +278,286 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #edf3f9;
+  background: var(--surface-bg);
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #050b18;
+  background: var(--surface-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #00a98d, #0066b3);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #fec907, #00a98d);
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-scroll-nudge {
     animation: none;
   }
+}
+
+/* ============================================================================
+   Global Color-Mode Sync (Maps portal surfaces & brand accents to active
+   Educators Crest color mode + Light/Dark combo)
+   ============================================================================ */
+
+/* Light & Dark Surface Backgrounds */
+:root[data-color-mode] .bg-\[\#f8fafc\],
+:root[data-color-mode] .bg-slate-50 {
+  background-color: var(--surface-bg);
+}
+
+:root.dark[data-color-mode] .dark\:bg-\[\#050b18\],
+:root.dark[data-color-mode] .dark\:bg-\[\#071020\],
+:root.dark[data-color-mode] .dark\:bg-\[\#070f20\],
+:root.dark[data-color-mode] .dark\:bg-\[\#091224\] {
+  background-color: var(--surface-bg);
+}
+
+:root.dark[data-color-mode] .dark\:bg-\[\#0b1528\],
+:root.dark[data-color-mode] .dark\:bg-\[\#0b162c\],
+:root.dark[data-color-mode] .dark\:bg-\[\#0b172e\]\/90,
+:root.dark[data-color-mode] .dark\:bg-\[\#0a1326\],
+:root.dark[data-color-mode] .dark\:bg-\[\#0a1326\]\/90,
+:root.dark[data-color-mode] .dark\:bg-\[\#0d182e\],
+:root.dark[data-color-mode] .dark\:bg-\[\#0f1f3d\],
+:root.dark[data-color-mode] .dark\:bg-\[\#132240\] {
+  background-color: var(--surface-elevated);
+}
+
+/* Harmonize slate dark surfaces & borders with neutral matte charcoal */
+:root.dark[data-color-mode] .dark\:bg-slate-900\/40,
+:root.dark[data-color-mode] .dark\:bg-slate-900\/50,
+:root.dark[data-color-mode] .dark\:bg-slate-900\/60,
+:root.dark[data-color-mode] .dark\:bg-slate-900,
+:root.dark[data-color-mode] .dark\:bg-slate-800\/40,
+:root.dark[data-color-mode] .dark\:bg-slate-800\/50,
+:root.dark[data-color-mode] .dark\:bg-slate-800\/60,
+:root.dark[data-color-mode] .dark\:bg-slate-800\/70,
+:root.dark[data-color-mode] .dark\:bg-slate-800\/80 {
+  background-color: var(--surface-subtle);
+}
+
+:root.dark[data-color-mode] .dark\:border-slate-800,
+:root.dark[data-color-mode] .dark\:border-slate-800\/80,
+:root.dark[data-color-mode] .dark\:border-slate-700,
+:root.dark[data-color-mode] .dark\:border-slate-700\/70,
+:root.dark[data-color-mode] .dark\:border-slate-700\/80 {
+  border-color: var(--surface-border);
+}
+
+:root.dark[data-color-mode] .dark\:divide-slate-800 > :not(:last-child),
+:root.dark[data-color-mode] .dark\:divide-slate-800\/80 > :not(:last-child) {
+  border-color: var(--surface-border);
+}
+
+/* Primary Solid Brand Fills (Buttons, Active Nav Pills, Badges) */
+:root[data-color-mode] .bg-\[\#00a98d\],
+:root[data-color-mode] .bg-\[\#0066b3\],
+:root[data-color-mode] .bg-\[\#0e2c62\],
+:root[data-color-mode] .bg-\[\#4857a8\],
+:root[data-color-mode] .bg-\[\#3F5AA6\],
+:root.dark[data-color-mode] .dark\:bg-\[\#00a98d\],
+:root.dark[data-color-mode] .dark\:bg-\[\#0066b3\] {
+  background-color: var(--brand-solid);
+}
+
+:root[data-color-mode] .hover\:bg-\[\#00947b\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#00559c\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#0077d1\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#13387a\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#3d4a92\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#3d4b94\]:hover {
+  background-color: var(--brand-accent);
+}
+
+/* Soft Tinted Pills & Icon Containers */
+:root[data-color-mode] .bg-\[\#eef1fa\],
+:root[data-color-mode] .bg-\[\#00a98d\]\/20,
+:root[data-color-mode] .bg-\[\#4857a8\]\/12,
+:root.dark[data-color-mode] .dark\:bg-\[\#00a98d\]\/15 {
+  background-color: var(--brand-soft);
+}
+
+/* Brand Text & Icon Accents */
+:root[data-color-mode] .text-\[\#00a98d\],
+:root[data-color-mode] .text-\[\#008f77\],
+:root[data-color-mode] .text-\[\#0066b3\],
+:root[data-color-mode] .text-\[\#4857a8\],
+:root[data-color-mode] .text-\[\#3f4d97\],
+:root[data-color-mode] .text-\[\#3F5AA6\],
+:root[data-color-mode] .hover\:text-\[\#008f77\]:hover,
+:root[data-color-mode] .hover\:text-\[\#36438a\]:hover,
+:root.dark[data-color-mode] .dark\:text-\[\#1ce0be\],
+:root.dark[data-color-mode] .dark\:text-\[\#38bdf8\],
+:root.dark[data-color-mode] .dark\:text-\[\#5bb8ff\],
+:root.dark[data-color-mode] .dark\:text-\[\#00a98d\],
+:root.dark[data-color-mode] .dark\:hover\:text-\[\#1ce0be\]:hover {
+  color: var(--brand-text);
+}
+
+:root[data-color-mode='royal'] .text-\[\#0e2c62\],
+:root[data-color-mode='navy'] .text-\[\#0e2c62\],
+:root[data-color-mode='gold'] .text-\[\#0e2c62\] {
+  color: var(--brand-text);
+}
+
+/* Brand Borders & Focus Rings */
+:root[data-color-mode] .border-\[\#00a98d\],
+:root[data-color-mode] .border-\[\#0066b3\],
+:root[data-color-mode] .border-\[\#4857a8\],
+:root[data-color-mode] .hover\:border-\[\#00a98d\]:hover,
+:root[data-color-mode] .focus\:border-\[\#4857a8\]:focus,
+:root.dark[data-color-mode] .dark\:border-\[\#00a98d\] {
+  border-color: var(--brand-primary);
+}
+
+:root[data-color-mode] .border-\[\#00a98d\]\/35,
+:root[data-color-mode] .border-\[\#00a98d\]\/45,
+:root[data-color-mode] .border-\[\#00a98d\]\/50,
+:root[data-color-mode] .border-\[\#0066b3\]\/45,
+:root[data-color-mode] .border-\[\#4857a8\]\/70,
+:root[data-color-mode] .border-\[\#dfe5f7\],
+:root.dark[data-color-mode] .dark\:border-\[\#00a98d\]\/35,
+:root.dark[data-color-mode] .dark\:border-\[\#00a98d\]\/45,
+:root.dark[data-color-mode] .dark\:border-\[\#38bdf8\]\/45 {
+  border-color: var(--brand-border);
+}
+
+:root[data-color-mode] .ring-\[\#00a98d\],
+:root[data-color-mode] .focus-visible\:ring-\[\#00a98d\]:focus-visible {
+  --tw-ring-color: var(--brand-primary);
+}
+
+:root[data-color-mode] .focus\:ring-\[\#4857a8\]\/15:focus,
+:root[data-color-mode] .focus\:ring-\[\#4857a8\]\/20:focus,
+:root[data-color-mode] .focus\:ring-\[\#4857a8\]\/40:focus,
+:root[data-color-mode] .ring-\[\#4857a8\]\/15,
+:root[data-color-mode] .ring-\[\#4857a8\]\/25,
+:root[data-color-mode] .ring-\[\#00a98d\]\/20,
+:root[data-color-mode] .ring-\[\#0066b3\]\/15 {
+  --tw-ring-color: var(--brand-border);
+}
+
+/* Gradient Stops */
+:root[data-color-mode] .from-\[\#00a98d\],
+:root[data-color-mode] .from-\[\#0066b3\],
+:root[data-color-mode] .from-\[\#0e2c62\] {
+  --tw-gradient-from: var(--brand-solid);
+}
+
+:root[data-color-mode] .via-\[\#0066b3\] {
+  --tw-gradient-via: var(--brand-secondary);
+}
+
+:root[data-color-mode] .to-\[\#00a98d\],
+:root[data-color-mode] .to-\[\#007e6c\] {
+  --tw-gradient-to: var(--brand-secondary);
+}
+
+/* Sidebar Shell, Unread Dots, & Avatar Gradients */
+:root[data-color-mode] .bg-\[\#141933\] {
+  background-color: var(--sidebar-bg);
+}
+
+:root[data-color-mode] .from-\[\#141933\] {
+  --tw-gradient-from: var(--sidebar-bg);
+}
+
+:root[data-color-mode] .to-\[\#3F5AA6\] {
+  --tw-gradient-to: var(--brand-solid);
+}
+
+:root[data-color-mode] .bg-\[\#6c7ce0\] {
+  background-color: var(--brand-primary);
+}
+
+/* Additional Brand Solid & Soft Variants (Student/Teacher/Admin Dashboards) */
+:root[data-color-mode] .bg-\[\#5b73d6\],
+:root.dark[data-color-mode] .dark\:bg-\[\#4857a8\],
+:root.dark[data-color-mode] .dark\:bg-\[\#5b73d6\],
+:root.dark[data-color-mode] .dark\:bg-indigo-300 {
+  background-color: var(--brand-solid);
+}
+
+:root[data-color-mode] .hover\:bg-\[\#344b8f\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#354c8f\]:hover,
+:root[data-color-mode] .hover\:bg-\[\#3F5AA6\]:hover,
+:root.dark[data-color-mode] .dark\:hover\:bg-\[\#3F5AA6\]:hover,
+:root.dark[data-color-mode] .dark\:hover\:bg-\[\#4857a8\]:hover {
+  background-color: var(--brand-accent);
+}
+
+:root[data-color-mode] .bg-\[\#3F5AA6\]\/5,
+:root[data-color-mode] .bg-\[\#3F5AA6\]\/\[0\.06\],
+:root[data-color-mode] .bg-\[\#3F5AA6\]\/10,
+:root[data-color-mode] .bg-\[\#3F5AA6\]\/12,
+:root.dark[data-color-mode] .dark\:bg-\[\#4857a8\]\/15,
+:root.dark[data-color-mode] .dark\:bg-\[\#4857a8\]\/20,
+:root.dark[data-color-mode] .dark\:bg-\[\#4857a8\]\/25,
+:root.dark[data-color-mode] .dark\:bg-\[\#3F5AA6\]\/15 {
+  background-color: var(--brand-soft);
+}
+
+:root.dark[data-color-mode] .dark\:text-indigo-200,
+:root.dark[data-color-mode] .dark\:text-indigo-300,
+:root.dark[data-color-mode] .dark\:text-indigo-400,
+:root.dark[data-color-mode] .dark\:hover\:text-indigo-200:hover,
+:root.dark[data-color-mode] .dark\:hover\:text-indigo-300:hover {
+  color: var(--brand-text);
+}
+
+:root[data-color-mode] .border-\[\#3F5AA6\],
+:root[data-color-mode] .border-\[\#3F5AA6\]\/20,
+:root[data-color-mode] .border-\[\#3F5AA6\]\/25,
+:root[data-color-mode] .border-\[\#3F5AA6\]\/30,
+:root[data-color-mode] .border-\[\#3F5AA6\]\/35,
+:root[data-color-mode] .border-\[\#3F5AA6\]\/45,
+:root[data-color-mode] .focus\:border-\[\#3F5AA6\]:focus,
+:root[data-color-mode] .hover\:border-\[\#3F5AA6\]\/40:hover,
+:root[data-color-mode] .hover\:border-\[\#3F5AA6\]\/45:hover,
+:root[data-color-mode] .hover\:border-\[\#3F5AA6\]\/50:hover,
+:root.dark[data-color-mode] .dark\:border-\[\#4857a8\],
+:root.dark[data-color-mode] .dark\:border-\[\#4857a8\]\/40,
+:root.dark[data-color-mode] .dark\:border-\[\#4857a8\]\/45,
+:root.dark[data-color-mode] .dark\:border-\[\#4857a8\]\/55,
+:root.dark[data-color-mode] .dark\:hover\:border-\[\#4857a8\]:hover {
+  border-color: var(--brand-border);
+}
+
+/* SVG Chart Bars, Lines, Area Fills & Dots */
+:root[data-color-mode] .fill-\[\#3F5AA6\],
+:root[data-color-mode] .fill-\[\#4857a8\],
+:root[data-color-mode] .fill-\[\#00a98d\],
+:root[data-color-mode] .fill-\[\#0066b3\],
+:root.dark[data-color-mode] .dark\:fill-\[\#5b73d6\],
+:root.dark[data-color-mode] .dark\:fill-\[\#4857a8\],
+:root.dark[data-color-mode] .dark\:fill-indigo-300 {
+  fill: var(--brand-solid);
+}
+
+:root[data-color-mode] .fill-\[\#3F5AA6\]\/\[0\.06\],
+:root.dark[data-color-mode] .dark\:fill-\[\#4857a8\]\/15 {
+  fill: var(--brand-soft);
+}
+
+:root[data-color-mode] .stroke-\[\#3F5AA6\],
+:root[data-color-mode] .stroke-\[\#4857a8\],
+:root[data-color-mode] .stroke-\[\#00a98d\],
+:root[data-color-mode] .stroke-\[\#0066b3\],
+:root.dark[data-color-mode] .dark\:stroke-\[\#5b73d6\],
+:root.dark[data-color-mode] .dark\:stroke-indigo-400\/40 {
+  stroke: var(--brand-primary);
 }

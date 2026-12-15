@@ -25,6 +25,14 @@ import { TeacherExamsGradingPage } from './components/portal/teacher/TeacherExam
 import { TeacherMessagesPtmPage } from './components/portal/teacher/TeacherMessagesPtmPage';
 import { TeacherAnnouncementsPage } from './components/portal/teacher/TeacherAnnouncementsPage';
 import { TeacherSettingsPage } from './components/portal/teacher/TeacherSettingsPage';
+import { StudentCoursesPage } from './components/portal/student/StudentCoursesPage';
+import { StudentHomeworkPage } from './components/portal/student/StudentHomeworkPage';
+import { StudentTimetablePage } from './components/portal/student/StudentTimetablePage';
+import { StudentAttendancePage } from './components/portal/student/StudentAttendancePage';
+import { StudentExamsPage } from './components/portal/student/StudentExamsPage';
+import { StudentLibraryPage } from './components/portal/student/StudentLibraryPage';
+import { StudentAnnouncementsPage } from './components/portal/student/StudentAnnouncementsPage';
+import { StudentSettingsPage } from './components/portal/student/StudentSettingsPage';
 import type { PortalTab, UserRole } from './types/portal';
 
 const ADMIN_ONLY_TABS: PortalTab[] = [
@@ -47,6 +55,17 @@ const TEACHER_ONLY_TABS: PortalTab[] = [
   'teacher-students',
   'teacher-classes',
   'teacher-assignments',
+];
+
+const STUDENT_ONLY_TABS: PortalTab[] = [
+  'student-courses',
+  'student-homework',
+  'student-timetable',
+  'student-attendance',
+  'student-exams',
+  'student-library',
+  'student-announcements',
+  'student-settings',
 ];
 
 export function App() {
@@ -77,6 +96,10 @@ export function App() {
     } else if (nextRole !== 'teacher' && TEACHER_ONLY_TABS.includes(activeTab)) {
       setActiveTab('overview');
     } else if (nextRole === 'teacher' && activeTab !== 'overview' && !TEACHER_ONLY_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    } else if (nextRole !== 'student' && STUDENT_ONLY_TABS.includes(activeTab)) {
+      setActiveTab('overview');
+    } else if (nextRole === 'student' && activeTab !== 'overview' && !STUDENT_ONLY_TABS.includes(activeTab)) {
       setActiveTab('overview');
     } else if (nextRole === 'admin' && (activeTab === 'campus' || activeTab === 'assistant')) {
       setActiveTab('overview');
@@ -190,6 +213,14 @@ export function App() {
                 {activeTab === 'teacher-messages-ptm' && <TeacherMessagesPtmPage />}
                 {activeTab === 'teacher-announcements' && <TeacherAnnouncementsPage />}
                 {activeTab === 'teacher-settings' && <TeacherSettingsPage />}
+                {activeTab === 'student-courses' && <StudentCoursesPage />}
+                {activeTab === 'student-homework' && <StudentHomeworkPage />}
+                {activeTab === 'student-timetable' && <StudentTimetablePage />}
+                {activeTab === 'student-attendance' && <StudentAttendancePage />}
+                {activeTab === 'student-exams' && <StudentExamsPage />}
+                {activeTab === 'student-library' && <StudentLibraryPage />}
+                {activeTab === 'student-announcements' && <StudentAnnouncementsPage />}
+                {activeTab === 'student-settings' && <StudentSettingsPage />}
                 {activeTab === 'academics' && <AcademicsView role={role} />}
                 {activeTab === 'attendance' && <AttendanceView role={role} />}
                 {activeTab === 'fees' && <FeesChallanView role={role} />}

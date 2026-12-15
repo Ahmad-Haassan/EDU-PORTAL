@@ -1,731 +1,1174 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowUpRight,
+  ArrowRight,
   Award,
   BookOpen,
   Calendar,
-  Check,
+  CalendarCheck2,
   CheckCircle2,
+  ClipboardList,
   Clock,
-  CreditCard,
+  FileUp,
+  Flame,
+  GraduationCap,
   MapPin,
-  Pin,
-  Sparkles,
-  TrendingUp,
+  Paperclip,
+  Upload,
+  X,
 } from 'lucide-react';
-import type { AssignmentItem, PortalTab } from '../../../types/portal';
+import type { PortalTab } from '../../../types/portal';
 import {
-  CAMPUS_NOTICES,
-  INITIAL_ASSIGNMENTS,
-  INITIAL_CHALLANS,
-  ROLE_PROFILES,
-  SUBJECT_RESULTS,
-  WEEKLY_TIMETABLE,
-} from '../../../data/campusData';
+  INITIAL_STUDENT_HOMEWORK,
+  STUDENT_IDENTITY,
+  STUDENT_MONTHLY_PROGRESS,
+  STUDENT_STORAGE_KEYS,
+  STUDENT_SUBJECT_PERFORMANCE,
+  STUDENT_TODAY_PERIODS,
+  readStudentStorage,
+  writeStudentStorage,
+  type StudentHomeworkItem,
+  type StudentTodayPeriod,
+} from '../../../data/studentWorkspaceData';
 
 export interface StudentDashboardProps {
   onNavigate: (tab: PortalTab) => void;
   onOpenAssistant: () => void;
 }
 
+type ChartMode = 'subjects' | 'monthly';
+
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-const ATTENDANCE_RATE = 96.4;
-const RING_RADIUS = 42;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const WEEKDAY_STREAK: { label: string; state: 'done' | 'today' | 'upcoming' }[] = [
+  { label: 'M', state: 'done' },
+  { label: 'T', state: 'done' },
+  { label: 'W', state: 'done' },
+  { label: 'T', state: 'done' },
+  { label: 'F', state: 'done' },
+  { label: 'S', state: 'today' },
+  { label: 'S', state: 'upcoming' },
+];
 
-export function StudentDashboard({
-  onNavigate,
-  onOpenAssistant,
-}: StudentDashboardProps) {
-  const profile = ROLE_PROFILES.student;
-  const [tasks, setTasks] = useState<AssignmentItem[]>(INITIAL_ASSIGNMENTS);
+const CHART_WIDTH = 600;
+const CHART_HEIGHT = 248;
+const CHART_PAD = { top: 18, right: 20, bottom: 34, left: 42 };
+const Y_MIN = 50;
+const Y_MAX = 100;
+const Y_TICKS = [50, 60, 70, 80, 90, 100];
 
-  const mondayClasses = useMemo(
-    () => WEEKLY_TIMETABLE.filter((slot) => slot.day === 'Mon'),
-    [],
+function mapScoreToY(score: number): number {
+  const plotHeight = CHART_HEIGHT - CHART_PAD.top - CHART_PAD.bottom;
+  const clamped = Math.max(Y_MIN, Math.min(Y_MAX, score));
+  const ratio = (clamped - Y_MIN) / (Y_MAX - Y_MIN);
+  return CHART_PAD.top + plotHeight * (1 - ratio);
+}
+
+function buildSmoothPath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function periodBadgeStyles(status: StudentTodayPeriod['status']): string {
+  switch (status) {
+    case 'Completed':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+    case 'Live Period':
+      return 'bg-[#3F5AA6]/12 text-[#3F5AA6] border-[#3F5AA6]/30 dark:bg-[#4857a8]/25 dark:text-indigo-200 dark:border-[#4857a8]/45';
+    case 'Up Next':
+      return 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+    case 'Upcoming':
+    default:
+      return 'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+  }
+}
+
+function homeworkStatusStyles(status: StudentHomeworkItem['status']): string {
+  switch (status) {
+    case 'Graded':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+    case 'Submitted':
+      return 'bg-[#3F5AA6]/10 text-[#3F5AA6] border-[#3F5AA6]/25 dark:bg-[#4857a8]/25 dark:text-indigo-200 dark:border-[#4857a8]/40';
+    case 'Pending':
+    default:
+      return 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+  }
+}
+
+export function StudentDashboard({ onNavigate }: StudentDashboardProps) {
+  const [homework, setHomework] = useState<StudentHomeworkItem[]>(() =>
+    readStudentStorage(STUDENT_STORAGE_KEYS.homework, INITIAL_STUDENT_HOMEWORK),
   );
+  const [chartMode, setChartMode] = useState<ChartMode>('subjects');
+  const [hoveredChartIdx, setHoveredChartIdx] = useState<number | null>(null);
 
-  const pendingTasks = useMemo(
-    () => tasks.filter((task) => task.status === 'pending'),
-    [tasks],
+  // Inline Submit Homework Modal state
+  const [activeHomework, setActiveHomework] = useState<StudentHomeworkItem | null>(
+    null,
   );
+  const [attachmentName, setAttachmentName] = useState('');
+  const [submissionNote, setSubmissionNote] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const completedCount = tasks.length - pendingTasks.length;
+  // Floating toast state
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const termTrend = useMemo(() => {
-    const count = SUBJECT_RESULTS.length || 1;
-    const avg = (key: 'term1' | 'term2' | 'finalScore') =>
-      Number(
-        (
-          SUBJECT_RESULTS.reduce((sum, item) => sum + item[key], 0) / count
-        ).toFixed(1),
+  useEffect(() => {
+    const syncHomework = () => {
+      setHomework(
+        readStudentStorage(STUDENT_STORAGE_KEYS.homework, INITIAL_STUDENT_HOMEWORK),
       );
+    };
 
-    const t1 = avg('term1');
-    const t2 = avg('term2');
-    const final = avg('finalScore');
-    const delta = Number((final - t1).toFixed(1));
-    const topSubject = [...SUBJECT_RESULTS].sort(
-      (a, b) => b.finalScore - a.finalScore,
-    )[0];
+    const handleWorkspaceSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (!detail?.key || detail.key === STUDENT_STORAGE_KEYS.homework) {
+        syncHomework();
+      }
+    };
 
-    return {
-      points: [
-        { label: 'Term 1', value: t1 },
-        { label: 'Term 2', value: t2 },
-        { label: 'Final', value: final },
-      ],
-      final,
-      delta,
-      topSubject,
+    window.addEventListener('student-workspace-sync', handleWorkspaceSync);
+    window.addEventListener('storage', syncHomework);
+    return () => {
+      window.removeEventListener('student-workspace-sync', handleWorkspaceSync);
+      window.removeEventListener('storage', syncHomework);
     };
   }, []);
 
-  const pinnedNotice = useMemo(
-    () => CAMPUS_NOTICES.find((notice) => notice.pinned) ?? CAMPUS_NOTICES[0],
-    [],
-  );
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
-  const dueChallan = useMemo(
-    () =>
-      INITIAL_CHALLANS.find((challan) => challan.status === 'due') ??
-      INITIAL_CHALLANS[0],
-    [],
-  );
-
-  const handleToggleTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== id || task.status === 'graded') return task;
-        return {
-          ...task,
-          status: task.status === 'pending' ? 'submitted' : 'pending',
-        };
-      }),
-    );
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 3400);
   };
 
-  const pendingSubjectsSummary = useMemo(() => {
-    if (pendingTasks.length === 0) return 'All tasks submitted';
-    const subjects = pendingTasks.map((t) =>
-      t.subject === 'Computer Science' ? 'Comp Sci' : t.subject,
+  const pendingHomework = useMemo(
+    () => homework.filter((item) => item.status === 'Pending'),
+    [homework],
+  );
+  const pendingCount = pendingHomework.length;
+
+  const pendingSubtext = useMemo(() => {
+    if (pendingCount === 0) return 'All assignments submitted';
+    const names = Array.from(
+      new Set(
+        pendingHomework.map((item) =>
+          item.subject === 'Mathematics' ? 'Math' : item.subject,
+        ),
+      ),
     );
-    if (subjects.length <= 2) return subjects.join(' & ');
-    return `${subjects[0]}, ${subjects[1]} +${subjects.length - 2}`;
-  }, [pendingTasks]);
+    if (names.length === 1) return `${names[0]} assignment pending`;
+    if (names.length === 2) return `${names[0]} & ${names[1]}`;
+    return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+  }, [pendingCount, pendingHomework]);
 
-  const strokeOffset =
-    RING_CIRCUMFERENCE - (ATTENDANCE_RATE / 100) * RING_CIRCUMFERENCE;
+  const previewHomework = useMemo(() => homework.slice(0, 4), [homework]);
 
-  // Map 3 term averages into clean SVG coordinates (viewBox 260 x 72)
-  const sparkPoints = useMemo(() => {
-    const xs = [24, 130, 236];
-    const minVal = 85;
-    const maxVal = 96;
-    return termTrend.points.map((pt, index) => {
-      const ratio = Math.min(
-        1,
-        Math.max(0, (pt.value - minVal) / (maxVal - minVal)),
-      );
-      const y = Number((58 - ratio * 42).toFixed(1));
-      return { ...pt, x: xs[index], y };
+  const openSubmitModal = (item: StudentHomeworkItem) => {
+    setActiveHomework(item);
+    setAttachmentName(item.attachmentName ?? '');
+    setSubmissionNote(item.studentNote ?? '');
+  };
+
+  const closeSubmitModal = () => {
+    setActiveHomework(null);
+    setAttachmentName('');
+    setSubmissionNote('');
+  };
+
+  const handleConfirmSubmission = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeHomework) return;
+
+    const finalAttachment =
+      attachmentName.trim() ||
+      `${activeHomework.subject.replace(/\s+/g, '_')}_Submission.pdf`;
+
+    const next = homework.map((item) =>
+      item.id === activeHomework.id
+        ? {
+            ...item,
+            status: 'Submitted' as const,
+            gradeInfo: 'Submitted on time • Under review',
+            attachmentName: finalAttachment,
+            studentNote: submissionNote.trim() || undefined,
+          }
+        : item,
+    );
+
+    setHomework(next);
+    writeStudentStorage(STUDENT_STORAGE_KEYS.homework, next);
+    const submittedTitle = activeHomework.title;
+    closeSubmitModal();
+    showToast(`Submitted "${submittedTitle}" successfully.`);
+  };
+
+  // SVG Chart Geometry
+  const plotWidth = CHART_WIDTH - CHART_PAD.left - CHART_PAD.right;
+  const baselineY = mapScoreToY(Y_MIN);
+
+  const subjectChartItems = useMemo(() => {
+    const slotWidth = plotWidth / STUDENT_SUBJECT_PERFORMANCE.length;
+    const barWidth = 18;
+    const barGap = 6;
+    return STUDENT_SUBJECT_PERFORMANCE.map((entry, idx) => {
+      const centerX = CHART_PAD.left + slotWidth * (idx + 0.5);
+      const myY = mapScoreToY(entry.myScore);
+      const avgY = mapScoreToY(entry.classAvg);
+      return {
+        ...entry,
+        centerX,
+        slotX: CHART_PAD.left + slotWidth * idx,
+        slotWidth,
+        myX: centerX - barWidth - barGap / 2,
+        avgX: centerX + barGap / 2,
+        barWidth,
+        myY,
+        myHeight: Math.max(2, baselineY - myY),
+        avgY,
+        avgHeight: Math.max(2, baselineY - avgY),
+      };
     });
-  }, [termTrend.points]);
+  }, [baselineY, plotWidth]);
 
-  const sparkPath = sparkPoints
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
-    .join(' ');
+  const monthlyChartItems = useMemo(() => {
+    const count = STUDENT_MONTHLY_PROGRESS.length;
+    const step = count > 1 ? plotWidth / (count - 1) : plotWidth;
+    const inset = 22;
+    const usableWidth = plotWidth - inset * 2;
+    const pointStep = count > 1 ? usableWidth / (count - 1) : 0;
 
-  const sparkArea = `${sparkPath} L ${sparkPoints[sparkPoints.length - 1].x} 66 L ${sparkPoints[0].x} 66 Z`;
+    const points = STUDENT_MONTHLY_PROGRESS.map((entry, idx) => {
+      const x = CHART_PAD.left + inset + pointStep * idx;
+      return {
+        ...entry,
+        x,
+        myY: mapScoreToY(entry.myScore),
+        avgY: mapScoreToY(entry.classAvg),
+        hitX: CHART_PAD.left + step * idx,
+        hitWidth: step,
+      };
+    });
+
+    const myLine = buildSmoothPath(points.map((p) => ({ x: p.x, y: p.myY })));
+    const avgLine = buildSmoothPath(points.map((p) => ({ x: p.x, y: p.avgY })));
+    const myArea =
+      points.length > 0
+        ? `${myLine} L ${points[points.length - 1].x.toFixed(1)} ${baselineY.toFixed(1)} L ${points[0].x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+        : '';
+
+    return { points, myLine, avgLine, myArea };
+  }, [baselineY, plotWidth]);
+
+  const hoveredTooltip = useMemo(() => {
+    if (hoveredChartIdx === null) return null;
+    if (chartMode === 'subjects') {
+      const item = subjectChartItems[hoveredChartIdx];
+      if (!item) return null;
+      return {
+        title: item.label,
+        myScore: item.myScore,
+        classAvg: item.classAvg,
+        leftPct: (item.centerX / CHART_WIDTH) * 100,
+      };
+    }
+    const item = monthlyChartItems.points[hoveredChartIdx];
+    if (!item) return null;
+    return {
+      title: `${item.month} 2026`,
+      myScore: item.myScore,
+      classAvg: item.classAvg,
+      leftPct: (item.x / CHART_WIDTH) * 100,
+    };
+  }, [chartMode, hoveredChartIdx, monthlyChartItems.points, subjectChartItems]);
 
   return (
     <div className="space-y-6">
-      {/* 1. Calm Welcome Header */}
+      {/* 1. Greeting & Quick Shortcuts */}
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, ease: EASE_OUT }}
-        className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none sm:p-7"
+        transition={{ duration: 0.3, ease: EASE_OUT }}
+        className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00a98d]/25 bg-[#00a98d]/10 px-2.5 py-0.5 text-xs font-semibold text-[#008670] dark:border-[#00a98d]/30 dark:bg-[#00a98d]/15 dark:text-[#3ce0c4]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#00a98d]" />
-                Grade 10 · Science Computer
-              </span>
-              <span className="font-mono-code rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-300">
-                {profile.campusId}
-              </span>
-            </div>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[26px]">
+            Welcome back, {STUDENT_IDENTITY.name}!
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {STUDENT_IDENTITY.dateLabel} • {STUDENT_IDENTITY.gradeSection} (
+            {STUDENT_IDENTITY.stream}) • {STUDENT_IDENTITY.rollNo}
+          </p>
+        </div>
 
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[28px]">
-                Good morning, {profile.name}
-              </h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
-                <span>Section Emerald</span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                  ·
-                </span>
-                <span>Al Ghafoor Campus 101-C</span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                  ·
-                </span>
-                <span>Monday, Winter Term</span>
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigate('student-timetable')}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:border-[#3F5AA6]/40 hover:bg-slate-50 hover:text-[#3F5AA6] dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-[#4857a8] dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+          >
+            <Calendar className="h-4 w-4" />
+            <span>Full Schedule</span>
+          </button>
 
-          <div className="flex shrink-0 items-center">
-            <button
-              type="button"
-              onClick={onOpenAssistant}
-              className="keep-white group inline-flex items-center gap-2 rounded-xl bg-[#0066b3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#005596] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3] dark:bg-[#0066b3] dark:hover:bg-[#0b77c9]"
-            >
-              <Sparkles className="h-4 w-4 text-[#fec907] transition-transform duration-200 group-hover:scale-110" />
-              <span>Ask Campus AI</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('student-homework')}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#3F5AA6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#344b8f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3F5AA6] dark:bg-[#4857a8] dark:hover:bg-[#3F5AA6]"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Submit Homework</span>
+          </button>
         </div>
       </motion.section>
 
-      {/* 2. Four Crisp KPI Cards */}
+      {/* 2. 4 Clickable KPI Summary Cards */}
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.34, delay: 0.05, ease: EASE_OUT }}
-        aria-label="Key academic metrics"
+        transition={{ duration: 0.32, delay: 0.04, ease: EASE_OUT }}
+        aria-label="Academic summary metrics"
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {/* Attendance KPI */}
+        {/* KPI 1: Overall Percentage */}
         <button
           type="button"
-          onClick={() => onNavigate('attendance')}
-          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left transition-colors hover:border-[#00a98d]/45 dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-[#00a98d]/45"
+          onClick={() => onNavigate('student-exams')}
+          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3F5AA6]/45 hover:shadow-md dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none dark:hover:border-[#4857a8]"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Attendance
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#3F5AA6]/10 text-[#3F5AA6] dark:bg-[#4857a8]/25 dark:text-indigo-300">
+              <Award className="h-5 w-5" />
             </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#00a98d]/10 text-[#00a98d]">
-              <CheckCircle2 className="h-4 w-4" />
+            <span className="rounded-full border border-[#3F5AA6]/20 bg-[#3F5AA6]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3F5AA6] dark:border-[#4857a8]/40 dark:bg-[#4857a8]/20 dark:text-indigo-200">
+              {STUDENT_IDENTITY.rank}
             </span>
           </div>
           <div className="mt-4">
-            <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-              {ATTENDANCE_RATE}%
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Overall Percentage
             </p>
-            <p className="mt-1 text-xs font-medium text-[#008670] dark:text-[#3ce0c4]">
-              +2.1% this term · Checked in
+            <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              {STUDENT_IDENTITY.overallPct}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              GPA: {STUDENT_IDENTITY.gpa} • Grade {STUDENT_IDENTITY.grade}
             </p>
           </div>
         </button>
 
-        {/* Cumulative Score KPI */}
+        {/* KPI 2: Attendance Rate */}
         <button
           type="button"
-          onClick={() => onNavigate('academics')}
-          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left transition-colors hover:border-[#0066b3]/45 dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-[#0066b3]/45"
+          onClick={() => onNavigate('student-attendance')}
+          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-emerald-400/60 hover:shadow-md dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none dark:hover:border-emerald-500/50"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Cumulative Score
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <CalendarCheck2 className="h-5 w-5" />
             </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0066b3]/10 text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#58b0f7]">
-              <Award className="h-4 w-4" />
+            <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+              Above 90% Target
             </span>
           </div>
           <div className="mt-4">
-            <div className="flex items-baseline gap-2">
-              <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-                {termTrend.final}%
-              </p>
-              <span className="rounded-md bg-[#0066b3]/10 px-1.5 py-0.5 text-xs font-semibold text-[#0066b3] dark:bg-[#0066b3]/20 dark:text-[#6ab8f7]">
-                A+
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Rank #2 in Grade 10 Emerald
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Attendance Rate
+            </p>
+            <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              {STUDENT_IDENTITY.attendanceRate}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              115 Present • 5 Absent this term
             </p>
           </div>
         </button>
 
-        {/* Pending Tasks KPI (Reactive to checklist) */}
-        <a
-          href="#student-tasks"
-          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left transition-colors hover:border-[#00a98d]/45 dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-[#00a98d]/45"
+        {/* KPI 3: Pending Homework */}
+        <button
+          type="button"
+          onClick={() => onNavigate('student-homework')}
+          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-md dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none dark:hover:border-amber-500/50"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Pending Tasks
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                pendingCount > 0
+                  ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
+                  : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'
+              }`}
+            >
+              <ClipboardList className="h-5 w-5" />
             </span>
             <span
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                pendingTasks.length === 0
-                  ? 'bg-[#00a98d]/10 text-[#00a98d]'
-                  : 'bg-[#fec907]/15 text-amber-600 dark:text-[#fec907]'
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                pendingCount > 0
+                  ? 'border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                  : 'border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
               }`}
             >
-              <BookOpen className="h-4 w-4" />
+              {pendingCount > 0 ? 'Action Needed' : 'All Done'}
             </span>
           </div>
           <div className="mt-4">
-            <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-              {pendingTasks.length === 0
-                ? 'All Done'
-                : `${pendingTasks.length} Due`}
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Pending Homework
             </p>
-            <p
-              className={`mt-1 truncate text-xs font-medium ${
-                pendingTasks.length === 0
-                  ? 'text-[#008670] dark:text-[#3ce0c4]'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {pendingSubjectsSummary}
+            <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              {pendingCount} Due Soon
+            </p>
+            <p className="mt-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+              {pendingSubtext}
             </p>
           </div>
-        </a>
+        </button>
 
-        {/* Current Fee KPI */}
+        {/* KPI 4: Upcoming Exams */}
         <button
           type="button"
-          onClick={() => onNavigate('fees')}
-          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left transition-colors hover:border-[#fec907]/60 dark:border-slate-800 dark:bg-[#0b1528] dark:hover:border-[#fec907]/50"
+          onClick={() => onNavigate('student-exams')}
+          className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3F5AA6]/45 hover:shadow-md dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none dark:hover:border-[#4857a8]"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Current Fee
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+              <GraduationCap className="h-5 w-5" />
             </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fec907]/15 text-amber-600 dark:text-[#fec907]">
-              <CreditCard className="h-4 w-4" />
+            <span className="rounded-full border border-violet-200/80 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
+              Mid-Term
             </span>
           </div>
           <div className="mt-4">
-            <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-              PKR {dueChallan.totalAmount.toLocaleString()}
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Upcoming Exams
             </p>
-            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-[#fec907]">
-              Due 15 Dec · 1Link PSID Ready
+            <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              In 5 Days
+            </p>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              Starts Dec 20 • Physics Paper I
             </p>
           </div>
         </button>
       </motion.section>
 
-      {/* 3 & 4. Main 12-Column Responsive Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* LEFT (7 cols) — Today's Schedule & Interactive Homework Checklist */}
-        <div className="space-y-6 lg:col-span-7">
-          {/* Today's Schedule */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, delay: 0.1, ease: EASE_OUT }}
-            className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Today&apos;s Schedule
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Monday · {mondayClasses.length} classes · Winter timings
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('academics')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] transition-colors hover:text-[#004f8a] dark:text-[#58b0f7] dark:hover:text-[#86c6fa]"
-              >
-                <span>Full timetable</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+      {/* 3. Middle Row: Performance Chart (2 cols) + Today's Classes (1 col) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Subject Performance vs. Class Average */}
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.08, ease: EASE_OUT }}
+          className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none lg:col-span-2"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Subject Performance vs. Class Average
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {chartMode === 'subjects'
+                  ? 'Term 2 subject-wise score comparison (50–100%)'
+                  : '6-month cumulative average trajectory (Jul–Dec 2026)'}
+              </p>
             </div>
 
-            <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800/80">
-              {mondayClasses.map((slot) => (
+            <select
+              aria-label="Select performance chart view"
+              value={chartMode}
+              onChange={(e) => {
+                setChartMode(e.target.value as ChartMode);
+                setHoveredChartIdx(null);
+              }}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition-colors hover:border-[#3F5AA6]/40 focus:border-[#3F5AA6] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-[#4857a8]"
+            >
+              <option value="subjects">By Subject (Term 2)</option>
+              <option value="monthly">Monthly Progress Trend</option>
+            </select>
+          </div>
+
+          {/* Legend */}
+          <div className="mt-4 flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#3F5AA6] dark:bg-[#5b73d6]" />
+              My Score (%)
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" />
+              Class Average (%)
+            </span>
+          </div>
+
+          {/* Responsive SVG Chart Container */}
+          <div
+            className="relative mt-4 w-full"
+            onMouseLeave={() => setHoveredChartIdx(null)}
+          >
+            {/* Floating Hover Tooltip */}
+            {hoveredTooltip && (
+              <div
+                style={{
+                  left: `${Math.min(82, Math.max(18, hoveredTooltip.leftPct))}%`,
+                }}
+                className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95"
+              >
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  {hoveredTooltip.title}
+                </p>
+                <div className="mt-1 space-y-0.5 tabular-nums">
+                  <p className="flex items-center justify-between gap-4 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[#3F5AA6] dark:bg-[#5b73d6]" />
+                      My Score
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {hoveredTooltip.myScore}%
+                    </span>
+                  </p>
+                  <p className="flex items-center justify-between gap-4 text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-500" />
+                      Class Avg
+                    </span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {hoveredTooltip.classAvg}%
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <svg
+              viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+              className="h-64 w-full select-none overflow-visible"
+              role="img"
+              aria-label={
+                chartMode === 'subjects'
+                  ? 'Grouped bar chart comparing your subject scores against class average'
+                  : 'Line chart showing monthly progress from July to December'
+              }
+            >
+              <defs>
+                <linearGradient id="studentMonthlyArea" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3F5AA6" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#3F5AA6" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
+
+              {/* Y-Axis Gridlines & Labels */}
+              {Y_TICKS.map((tick) => {
+                const y = mapScoreToY(tick);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={CHART_PAD.left}
+                      x2={CHART_WIDTH - CHART_PAD.right}
+                      y1={y}
+                      y2={y}
+                      strokeDasharray={tick === Y_MIN ? undefined : '4 4'}
+                      className="stroke-slate-200 dark:stroke-slate-800"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={CHART_PAD.left - 10}
+                      y={y + 4}
+                      textAnchor="end"
+                      className="fill-slate-400 text-[11px] font-medium dark:fill-slate-500"
+                    >
+                      {tick}%
+                    </text>
+                  </g>
+                );
+              })}
+
+              {chartMode === 'subjects' ? (
+                /* Grouped Vertical Bar Chart */
+                subjectChartItems.map((item, idx) => {
+                  const isHovered = hoveredChartIdx === idx;
+                  return (
+                    <g
+                      key={item.label}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredChartIdx(idx)}
+                    >
+                      {/* Hover highlight column */}
+                      <rect
+                        x={item.slotX + 4}
+                        y={CHART_PAD.top}
+                        width={item.slotWidth - 8}
+                        height={baselineY - CHART_PAD.top}
+                        rx="8"
+                        className={`transition-opacity duration-150 ${
+                          isHovered
+                            ? 'fill-[#3F5AA6]/[0.06] opacity-100 dark:fill-[#4857a8]/15'
+                            : 'fill-transparent opacity-0'
+                        }`}
+                      />
+
+                      {/* My Score Bar */}
+                      <motion.rect
+                        initial={{ height: 0, y: baselineY }}
+                        animate={{ height: item.myHeight, y: item.myY }}
+                        transition={{
+                          duration: 0.45,
+                          delay: idx * 0.04,
+                          ease: EASE_OUT,
+                        }}
+                        x={item.myX}
+                        width={item.barWidth}
+                        rx="5"
+                        className="fill-[#3F5AA6] dark:fill-[#5b73d6]"
+                      />
+
+                      {/* Class Average Bar */}
+                      <motion.rect
+                        initial={{ height: 0, y: baselineY }}
+                        animate={{ height: item.avgHeight, y: item.avgY }}
+                        transition={{
+                          duration: 0.45,
+                          delay: idx * 0.04 + 0.05,
+                          ease: EASE_OUT,
+                        }}
+                        x={item.avgX}
+                        width={item.barWidth}
+                        rx="5"
+                        className="fill-slate-300 dark:fill-slate-600"
+                      />
+
+                      {/* X-Axis Subject Label */}
+                      <text
+                        x={item.centerX}
+                        y={CHART_HEIGHT - 10}
+                        textAnchor="middle"
+                        className={`text-[11px] font-semibold transition-colors ${
+                          isHovered
+                            ? 'fill-[#3F5AA6] dark:fill-indigo-300'
+                            : 'fill-slate-500 dark:fill-slate-400'
+                        }`}
+                      >
+                        {item.shortLabel}
+                      </text>
+                    </g>
+                  );
+                })
+              ) : (
+                /* Smooth Dual-Line Monthly Trend Chart */
+                <g>
+                  <path
+                    d={monthlyChartItems.myArea}
+                    fill="url(#studentMonthlyArea)"
+                  />
+
+                  {/* Class Average Line */}
+                  <motion.path
+                    initial={{ pathLength: 0, opacity: 0.4 }}
+                    animate={{ pathLength: 1, opacity: 1 }}
+                    transition={{ duration: 0.6, ease: EASE_OUT }}
+                    d={monthlyChartItems.avgLine}
+                    fill="none"
+                    strokeWidth="2.25"
+                    strokeDasharray="5 4"
+                    strokeLinecap="round"
+                    className="stroke-slate-400 dark:stroke-slate-500"
+                  />
+
+                  {/* My Score Line */}
+                  <motion.path
+                    initial={{ pathLength: 0, opacity: 0.5 }}
+                    animate={{ pathLength: 1, opacity: 1 }}
+                    transition={{ duration: 0.65, ease: EASE_OUT }}
+                    d={monthlyChartItems.myLine}
+                    fill="none"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    className="stroke-[#3F5AA6] dark:stroke-[#5b73d6]"
+                  />
+
+                  {/* Hover guides & data dots */}
+                  {monthlyChartItems.points.map((pt, idx) => {
+                    const isHovered = hoveredChartIdx === idx;
+                    return (
+                      <g
+                        key={pt.month}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredChartIdx(idx)}
+                      >
+                        {isHovered && (
+                          <line
+                            x1={pt.x}
+                            x2={pt.x}
+                            y1={CHART_PAD.top}
+                            y2={baselineY}
+                            strokeDasharray="3 3"
+                            className="stroke-[#3F5AA6]/40 dark:stroke-indigo-400/40"
+                            strokeWidth="1.5"
+                          />
+                        )}
+
+                        {/* Invisible hover target */}
+                        <rect
+                          x={pt.x - 36}
+                          y={CHART_PAD.top}
+                          width={72}
+                          height={baselineY - CHART_PAD.top + 24}
+                          fill="transparent"
+                        />
+
+                        {/* Class Avg Dot */}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.avgY}
+                          r={isHovered ? 5 : 3.5}
+                          strokeWidth="2"
+                          className="fill-slate-400 stroke-white transition-all dark:fill-slate-500 dark:stroke-[#0b1528]"
+                        />
+
+                        {/* My Score Dot */}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.myY}
+                          r={isHovered ? 6 : 4.5}
+                          strokeWidth="2.25"
+                          className="fill-[#3F5AA6] stroke-white transition-all dark:fill-[#5b73d6] dark:stroke-[#0b1528]"
+                        />
+
+                        {/* Month Label */}
+                        <text
+                          x={pt.x}
+                          y={CHART_HEIGHT - 10}
+                          textAnchor="middle"
+                          className={`text-[11px] font-semibold ${
+                            isHovered
+                              ? 'fill-[#3F5AA6] dark:fill-indigo-300'
+                              : 'fill-slate-500 dark:fill-slate-400'
+                          }`}
+                        >
+                          {pt.month}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+            </svg>
+          </div>
+        </motion.section>
+
+        {/* Today's Classes */}
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.1, ease: EASE_OUT }}
+          className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Today&apos;s Classes
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Tuesday • {STUDENT_TODAY_PERIODS.length} periods scheduled
+              </p>
+            </div>
+            <span className="rounded-lg bg-[#3F5AA6]/10 px-2.5 py-1 text-xs font-bold text-[#3F5AA6] dark:bg-[#4857a8]/25 dark:text-indigo-200">
+              Tue
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {STUDENT_TODAY_PERIODS.map((period) => {
+              const isLive = period.status === 'Live Period';
+              return (
                 <div
-                  key={slot.id}
-                  className={`flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${
-                    slot.isLive
-                      ? '-mx-3 rounded-xl bg-[#00a98d]/[0.06] px-3 py-3.5 dark:bg-[#00a98d]/[0.09]'
-                      : ''
+                  key={period.id}
+                  className={`rounded-xl border p-3.5 transition-colors ${
+                    isLive
+                      ? 'border-[#3F5AA6]/35 bg-[#3F5AA6]/[0.06] dark:border-[#4857a8]/55 dark:bg-[#3F5AA6]/15'
+                      : 'border-slate-200/75 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40'
                   }`}
                 >
-                  <div className="flex items-start gap-3.5 sm:items-center">
-                    <div className="w-28 shrink-0">
-                      <span className="font-mono-code inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                        <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
-                        {slot.time}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <Clock className="h-3.5 w-3.5 shrink-0" />
+                      {period.time}
+                    </span>
+
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${periodBadgeStyles(
+                        period.status,
+                      )}`}
+                    >
+                      {isLive && (
+                        <span className="relative flex h-2 w-2">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#3F5AA6] opacity-75 dark:bg-indigo-300" />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#3F5AA6] dark:bg-indigo-300" />
+                        </span>
+                      )}
+                      {period.status}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+                    {period.subject}{' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">
+                      • {period.topic}
+                    </span>
+                  </p>
+
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span>{period.teacher}</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+                      <MapPin className="h-3 w-3 text-slate-400" />
+                      {period.room}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </motion.section>
+      </div>
+
+      {/* 4. Bottom Row: Upcoming Homework Deadlines (2 cols) + Study Streak & Goals (1 col) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Upcoming Homework Deadlines */}
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.12, ease: EASE_OUT }}
+          className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none lg:col-span-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Upcoming Homework Deadlines
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Submit pending work directly or review teacher remarks
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('student-homework')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F5AA6] transition-colors hover:text-[#2f4584] dark:text-indigo-300 dark:hover:text-indigo-200"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[540px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <th className="py-2.5 pr-4">Subject</th>
+                  <th className="py-2.5 pr-4">Assignment Title</th>
+                  <th className="py-2.5 pr-4">Due Date</th>
+                  <th className="py-2.5 pr-4">Status</th>
+                  <th className="py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm dark:divide-slate-800/80">
+                {previewHomework.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/40"
+                  >
+                    <td className="py-3.5 pr-4 align-middle">
+                      <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        {item.subject}
                       </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {slot.subject}
-                        </p>
-                        {slot.isLive && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00a98d]/15 px-2 py-0.5 text-[11px] font-semibold text-[#008670] dark:bg-[#00a98d]/20 dark:text-[#3ce0c4]">
-                            <span className="relative flex h-1.5 w-1.5">
-                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#00a98d] opacity-75" />
-                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#00a98d]" />
-                            </span>
-                            Live
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {slot.teacher}
+                    </td>
+                    <td className="py-3.5 pr-4 align-middle">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        {item.title}
                       </p>
-                    </div>
-                  </div>
+                      {item.attachmentName && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <Paperclip className="h-3 w-3" />
+                          {item.attachmentName}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3.5 pr-4 align-middle text-xs font-medium text-slate-600 dark:text-slate-300">
+                      {item.due}
+                    </td>
+                    <td className="py-3.5 pr-4 align-middle">
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${homeworkStatusStyles(
+                          item.status,
+                        )}`}
+                      >
+                        {item.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 text-right align-middle">
+                      {item.status === 'Pending' ? (
+                        <button
+                          type="button"
+                          onClick={() => openSubmitModal(item)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#3F5AA6] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#344b8f] dark:bg-[#4857a8] dark:hover:bg-[#3F5AA6]"
+                        >
+                          <FileUp className="h-3.5 w-3.5" />
+                          <span>Submit</span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>Done</span>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </motion.section>
 
-                  <div className="flex items-center gap-1.5 pl-31.5 text-xs font-medium text-slate-600 dark:text-slate-300 sm:pl-0">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-                    <span>{slot.room}</span>
-                  </div>
+        {/* Study Streak & Goals */}
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.14, ease: EASE_OUT }}
+          className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
+        >
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Study Streak &amp; Goals
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                <Flame className="h-3.5 w-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />
+                {STUDENT_IDENTITY.streakDays} Days
+              </span>
+            </div>
+
+            <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              You have completed 5 consecutive weekday study sessions this week.
+              Keep it going before Mid-Terms!
+            </p>
+
+            {/* 7 Weekday Pills */}
+            <div className="mt-5 grid grid-cols-7 gap-2">
+              {WEEKDAY_STREAK.map((day, idx) => (
+                <div
+                  key={`${day.label}-${idx}`}
+                  className={`flex h-9 items-center justify-center rounded-xl text-xs font-bold transition-colors ${
+                    day.state === 'done'
+                      ? 'bg-[#3F5AA6] text-white shadow-2xs dark:bg-[#4857a8]'
+                      : day.state === 'today'
+                        ? 'border-2 border-[#3F5AA6] bg-[#3F5AA6]/5 text-[#3F5AA6] dark:border-indigo-400 dark:bg-indigo-400/10 dark:text-indigo-300'
+                        : 'bg-slate-100 text-slate-400 dark:bg-slate-800/80 dark:text-slate-500'
+                  }`}
+                >
+                  {day.label}
                 </div>
               ))}
             </div>
-          </motion.section>
 
-          {/* Interactive Homework Checklist */}
-          <motion.section
-            id="student-tasks"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, delay: 0.14, ease: EASE_OUT }}
-            className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  My Tasks
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Check off pending work to mark it submitted
-                </p>
-              </div>
-              <span className="rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-300">
-                {completedCount} / {tasks.length} done
-              </span>
-            </div>
-
-            <div className="mt-5 space-y-2.5">
-              {tasks.map((task) => {
-                const isDone = task.status !== 'pending';
-                const isGraded = task.status === 'graded';
-
-                return (
-                  <button
-                    key={task.id}
-                    type="button"
-                    disabled={isGraded}
-                    onClick={() => handleToggleTask(task.id)}
-                    aria-pressed={isDone}
-                    aria-label={`${isDone ? 'Completed' : 'Mark complete'}: ${task.title}`}
-                    className={`flex w-full items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors ${
-                      isDone
-                        ? 'border-slate-100 bg-slate-50/70 dark:border-slate-800/70 dark:bg-slate-900/35'
-                        : 'border-slate-200/80 bg-white hover:border-[#00a98d]/50 dark:border-slate-800 dark:bg-[#0d1930]/60 dark:hover:border-[#00a98d]/45'
-                    } ${isGraded ? 'cursor-default' : 'cursor-pointer'}`}
-                  >
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        isDone
-                          ? 'keep-white border-[#00a98d] bg-[#00a98d] text-white'
-                          : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'
-                      }`}
-                    >
-                      {isDone && <Check className="h-3.5 w-3.5 stroke-[2.75]" />}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-medium leading-snug transition-colors ${
-                          isDone
-                            ? 'text-slate-400 line-through dark:text-slate-500'
-                            : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {task.title}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">
-                          {task.subject}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                          ·
-                        </span>
-                        <span>{task.dueDate}</span>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 self-center">
-                      {isGraded && task.score ? (
-                        <span className="rounded-md bg-[#0066b3]/10 px-2 py-0.5 text-xs font-semibold text-[#0066b3] tabular-nums dark:bg-[#0066b3]/20 dark:text-[#6ab8f7]">
-                          {task.score}
-                        </span>
-                      ) : isDone ? (
-                        <span className="rounded-md bg-[#00a98d]/12 px-2 py-0.5 text-[11px] font-semibold text-[#008670] dark:bg-[#00a98d]/20 dark:text-[#3ce0c4]">
-                          Submitted
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-[#fec907]/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-[#fec907]">
-                          Pending
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.section>
-        </div>
-
-        {/* RIGHT (5 cols) — Attendance Ring & Term Growth + Campus Pinned Notice */}
-        <div className="space-y-6 lg:col-span-5">
-          {/* Attendance Ring & Term Growth */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, delay: 0.12, ease: EASE_OUT }}
-            className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
-          >
-            {/* Attendance Ring Block */}
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Attendance &amp; Growth
-              </h2>
-              <button
-                type="button"
-                onClick={() => onNavigate('attendance')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#00a98d] transition-colors hover:text-[#008670] dark:text-[#3ce0c4] dark:hover:text-[#6ef0da]"
-              >
-                <span>Log</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div className="mt-5 flex items-center gap-5">
-              <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
-                <svg
-                  className="-rotate-90"
-                  width="96"
-                  height="96"
-                  viewBox="0 0 96 96"
-                  role="img"
-                  aria-label={`Attendance rate ${ATTENDANCE_RATE} percent`}
-                >
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r={RING_RADIUS}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="7"
-                    className="text-slate-100 dark:text-slate-800"
-                  />
-                  <motion.circle
-                    cx="48"
-                    cy="48"
-                    r={RING_RADIUS}
-                    fill="none"
-                    stroke="#00a98d"
-                    strokeWidth="7"
-                    strokeLinecap="round"
-                    strokeDasharray={RING_CIRCUMFERENCE}
-                    initial={{ strokeDashoffset: RING_CIRCUMFERENCE }}
-                    animate={{ strokeDashoffset: strokeOffset }}
-                    transition={{ duration: 0.85, delay: 0.15, ease: EASE_OUT }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-lg font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-                    {ATTENDANCE_RATE}%
-                  </span>
-                </div>
-              </div>
-
-              <div className="min-w-0 space-y-1.5">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Consistent Presence
-                </p>
-                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  Checked in at 07:58 AM today. Comfortably above the 85% BISE
-                  eligibility mark.
-                </p>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#008670] dark:text-[#3ce0c4]">
-                  <TrendingUp className="h-3.5 w-3.5" />
-                  +2.1% vs last term
+            {/* Mid-Term Syllabus Revision Progress */}
+            <div className="mt-6 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Mid-Term Syllabus Revision
+                </span>
+                <span className="font-bold text-[#3F5AA6] tabular-nums dark:text-indigo-300">
+                  {STUDENT_IDENTITY.syllabusRevisionPct}%
                 </span>
               </div>
+              <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${STUDENT_IDENTITY.syllabusRevisionPct}%` }}
+                  transition={{ duration: 0.7, delay: 0.2, ease: EASE_OUT }}
+                  className="h-full rounded-full bg-[#3F5AA6] dark:bg-[#5b73d6]"
+                />
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                5 of 6 core subjects revised • Chemistry Ch. 6 next
+              </p>
             </div>
+          </div>
 
-            {/* Subtle divider */}
-            <div className="my-6 border-t border-slate-100 dark:border-slate-800/80" />
+          <button
+            type="button"
+            onClick={() => onNavigate('student-courses')}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#3F5AA6]/25 bg-[#3F5AA6]/[0.06] px-4 py-2.5 text-xs font-bold text-[#3F5AA6] transition-colors hover:bg-[#3F5AA6] hover:text-white dark:border-[#4857a8]/45 dark:bg-[#4857a8]/15 dark:text-indigo-200 dark:hover:bg-[#4857a8] dark:hover:text-white"
+          >
+            <BookOpen className="h-4 w-4" />
+            <span>Open Study Notes &amp; Syllabus</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </motion.section>
+      </div>
 
-            {/* 3-Point Term Growth Summary */}
-            <div>
-              <div className="flex items-center justify-between gap-2">
+      {/* Inline Submit Homework Modal */}
+      <AnimatePresence>
+        {activeHomework && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+            onClick={closeSubmitModal}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="submit-hw-modal-title"
+              className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#0b1528]"
+            >
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Term Score Trajectory
+                  <span className="inline-flex rounded-full bg-[#3F5AA6]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3F5AA6] dark:bg-[#4857a8]/25 dark:text-indigo-200">
+                    {activeHomework.subject}
+                  </span>
+                  <h3
+                    id="submit-hw-modal-title"
+                    className="mt-2 text-lg font-bold text-slate-900 dark:text-slate-50"
+                  >
+                    Submit Homework
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    6-subject average · +{termTrend.delta}% gain
+                  <p className="mt-0.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {activeHomework.title}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('academics')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] transition-colors hover:text-[#004f8a] dark:text-[#58b0f7] dark:hover:text-[#86c6fa]"
+                  onClick={closeSubmitModal}
+                  aria-label="Close modal"
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
-                  <span>Results</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
+                  <X className="h-5 w-5" />
                 </button>
               </div>
 
-              {/* Minimalist 3-Point Trend Curve */}
-              <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-3 dark:border-slate-800/80 dark:bg-slate-900/40">
-                <svg
-                  viewBox="0 0 260 72"
-                  className="h-18 w-full overflow-visible"
-                  role="img"
-                  aria-label={`Term averages rising from ${termTrend.points[0].value}% in Term 1 to ${termTrend.points[2].value}% in Final`}
-                >
-                  <defs>
-                    <linearGradient
-                      id="studentTermArea"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop offset="0%" stopColor="#0066b3" stopOpacity="0.18" />
-                      <stop offset="100%" stopColor="#0066b3" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path d={sparkArea} fill="url(#studentTermArea)" />
-                  <path
-                    d={sparkPath}
-                    fill="none"
-                    stroke="#0066b3"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+              <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
+                <p>{activeHomework.instructions}</p>
+                <p className="mt-1.5 font-semibold text-amber-700 dark:text-amber-300">
+                  Due: {activeHomework.due}
+                </p>
+              </div>
+
+              <form onSubmit={handleConfirmSubmission} className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Attach Assignment File
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) setAttachmentName(file.name);
+                    }}
                   />
-                  {sparkPoints.map((pt, index) => (
-                    <g key={pt.label}>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={index === 2 ? 4.5 : 3.5}
-                        fill={index === 2 ? '#00a98d' : '#0066b3'}
-                        strokeWidth="2"
-                        className="stroke-white dark:stroke-[#0b1528]"
-                      />
-                    </g>
-                  ))}
-                </svg>
-
-                <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                  {termTrend.points.map((pt, index) => (
-                    <div key={pt.label}>
-                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {pt.label}
-                      </p>
-                      <p
-                        className={`text-sm font-bold tabular-nums ${
-                          index === 2
-                            ? 'text-[#008670] dark:text-[#3ce0c4]'
-                            : 'text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        {pt.value}%
-                      </p>
+                  <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/40">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Paperclip className="h-4 w-4 shrink-0 text-[#3F5AA6] dark:text-indigo-300" />
+                      <span className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+                        {attachmentName || 'No file selected (PDF, DOCX, PY, ZIP)'}
+                      </span>
                     </div>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#3F5AA6]/50 hover:text-[#3F5AA6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-400"
+                    >
+                      Choose File
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {termTrend.topSubject && (
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                  Top subject:{' '}
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    {termTrend.topSubject.subject}
-                  </span>{' '}
-                  ({termTrend.topSubject.finalScore}% ·{' '}
-                  {termTrend.topSubject.grade})
-                </p>
-              )}
-            </div>
-          </motion.section>
+                <div>
+                  <label
+                    htmlFor="student-submission-note"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Submission Note (Optional)
+                  </label>
+                  <textarea
+                    id="student-submission-note"
+                    rows={3}
+                    value={submissionNote}
+                    onChange={(e) => setSubmissionNote(e.target.value)}
+                    placeholder="Add a brief note for your subject teacher..."
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[#3F5AA6] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#4857a8]"
+                  />
+                </div>
 
-          {/* Campus Pinned Notice + Fee Challan Quick Action */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, delay: 0.16, ease: EASE_OUT }}
-            className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#0b1528] dark:shadow-none"
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={closeSubmitModal}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#3F5AA6] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#344b8f] dark:bg-[#4857a8] dark:hover:bg-[#3F5AA6]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Submit Assignment</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Crisp Floating Toast */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+            role="status"
+            aria-live="polite"
+            className="fixed right-5 bottom-5 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs font-semibold text-slate-800 shadow-xl dark:border-emerald-500/30 dark:bg-slate-900 dark:text-slate-100"
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fec907]/18 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-[#fec907]/15 dark:text-[#fec907]">
-                <Pin className="h-3 w-3" />
-                Pinned · {pinnedNotice.category}
-              </span>
-              <button
-                type="button"
-                onClick={() => onNavigate('campus')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] transition-colors hover:text-[#004f8a] dark:text-[#58b0f7] dark:hover:text-[#86c6fa]"
-              >
-                <span>All notices</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <h2 className="mt-3.5 text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">
-              {pinnedNotice.title}
-            </h2>
-
-            <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <Calendar className="h-3.5 w-3.5 text-[#00a98d]" />
-              <span>{pinnedNotice.date}</span>
-            </p>
-
-            <p className="mt-2.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {pinnedNotice.summary}
-            </p>
-
-            {/* Compact Fee Challan Strip */}
-            <div className="mt-5 flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/50 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {dueChallan.month} Challan
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums dark:text-slate-100">
-                  PKR {dueChallan.totalAmount.toLocaleString()}{' '}
-                  <span className="text-xs font-medium text-amber-700 dark:text-[#fec907]">
-                    · Due 15 Dec
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('fees')}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:border-[#0066b3]/45 hover:text-[#0066b3] dark:border-slate-700 dark:bg-[#0b1528] dark:text-slate-100 dark:hover:border-[#58b0f7]/50 dark:hover:text-[#58b0f7]"
-              >
-                <CreditCard className="h-3.5 w-3.5" />
-                <span>Fee Challan</span>
-              </button>
-            </div>
-          </motion.section>
-        </div>
-      </div>
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{toastMessage}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

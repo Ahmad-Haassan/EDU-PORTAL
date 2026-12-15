@@ -57,86 +57,12 @@ function generateBarcodeBars(seedText: string): { width: number; opacity: number
   return bars;
 }
 
-/** Authentic miniature SVG of the official The Educators heraldic shield */
+import { EducatorsCrestSvg } from '../ui/EducatorsLogo';
+
+/** Official The Educators heraldic shield */
 const EducatorsOfficialShield: React.FC<{ className?: string }> = ({
-  className = 'h-11 w-9',
-}) => {
-  const clipId = useId();
-  return (
-    <svg
-      viewBox="0 0 48 56"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-label="The Educators Official Crest"
-    >
-      <defs>
-        <clipPath id={clipId}>
-          <path d="M5 7.5C5 5.6 6.5 4 8.5 4H39.5C41.5 4 43 5.6 43 7.5V27.5C43 39.2 33.4 47.4 24 51.6C14.6 47.4 5 39.2 5 27.5V7.5Z" />
-        </clipPath>
-      </defs>
-
-      <path
-        d="M2.5 6.8C2.5 3.8 4.9 1.5 7.9 1.5H40.1C43.1 1.5 45.5 3.8 45.5 6.8V28C45.5 41.2 34.8 50.1 24 54.6C13.2 50.1 2.5 41.2 2.5 28V6.8Z"
-        fill="#00a98d"
-        stroke="#fec907"
-        strokeOpacity="0.5"
-        strokeWidth="1"
-      />
-
-      <g clipPath={`url(#${clipId})`}>
-        <rect x="4" y="3" width="40" height="27" fill="#0066b3" />
-        <g stroke="#fec907" strokeWidth="1.5" strokeLinecap="round" opacity="0.92">
-          <line x1="24" y1="25" x2="24" y2="8.5" />
-          <line x1="24" y1="25" x2="15.5" y2="10.5" />
-          <line x1="24" y1="25" x2="32.5" y2="10.5" />
-          <line x1="24" y1="25" x2="9.5" y2="16.5" />
-          <line x1="24" y1="25" x2="38.5" y2="16.5" />
-          <line x1="24" y1="25" x2="7.5" y2="23.5" />
-          <line x1="24" y1="25" x2="40.5" y2="23.5" />
-        </g>
-        <circle cx="24" cy="25.5" r="7" fill="#fec907" />
-        <circle cx="24" cy="25.5" r="4.8" fill="#ffe26a" opacity="0.7" />
-        <path
-          d="M3 29C10 24.5 18 24.5 25 27.8C32 30.8 39 27.5 45 26V46H3V29Z"
-          fill="#00a98d"
-        />
-        <path
-          d="M3 32.5C12 28.5 22 30 31 33.5C37 35.8 41.5 34 45 32V48H3V32.5Z"
-          fill="#008972"
-        />
-        <path
-          d="M23.5 26.8C22.2 29.2 27.2 31.2 25.2 34.4C23 37.9 15.8 40.4 14.5 45.2H26.8C27.2 40.8 31.4 37.8 29.6 33.8C28.2 30.6 25.2 28.9 24.4 26.8H23.5Z"
-          fill="#ffffff"
-        />
-        <path
-          d="M3 39.2C11.5 43.2 36.5 43.2 45 39.2V53H3V39.2Z"
-          fill="#0e2c62"
-        />
-        <path
-          d="M5 40.8C13 44.3 35 44.3 43 40.8"
-          stroke="#fec907"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M12 45.6H36"
-          stroke="#ffffff"
-          strokeOpacity="0.82"
-          strokeWidth="1.35"
-          strokeLinecap="round"
-        />
-      </g>
-
-      <path
-        d="M5 7.5C5 5.6 6.5 4 8.5 4H39.5C41.5 4 43 5.6 43 7.5V27.5C43 39.2 33.4 47.4 24 51.6C14.6 47.4 5 39.2 5 27.5V7.5Z"
-        stroke="#ffffff"
-        strokeOpacity="0.82"
-        strokeWidth="1.15"
-      />
-    </svg>
-  );
-};
+  className = 'h-11 w-10',
+}) => <EducatorsCrestSvg className={className} showRibbon />;
 
 export const PortalLogin: React.FC<PortalLoginProps> = ({ onLogin }) => {
   const prefersReducedMotion = useReducedMotion();

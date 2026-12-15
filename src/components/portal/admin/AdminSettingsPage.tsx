@@ -16,7 +16,7 @@ import {
   SINGLE_CAMPUS_META,
   type CampusTimingsConfig,
 } from '../../../data/adminDirectoryData';
-import { useTheme } from '../../../context/ThemeContext';
+import { COLOR_MODES, useTheme } from '../../../context/ThemeContext';
 
 type SettingsTab = 'profile' | 'grading' | 'roles';
 
@@ -211,7 +211,7 @@ function loadRolesPermissions(): RolesPermissionsConfig {
 }
 
 export function AdminSettingsPage() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, colorMode, setColorMode } = useTheme();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
   const [profile, setProfile] = useState<InstitutionProfileConfig>(loadInstitutionProfile);
@@ -946,48 +946,86 @@ export function AdminSettingsPage() {
                   </button>
                 </div>
 
-                {/* Row 3: Portal Appearance (Light / Dark Mode) */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/40">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Portal Appearance (Light / Dark Mode)
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Switch interface theme across all administrative modules.
-                    </p>
+                {/* Row 3: Portal Appearance (Light / Dark Mode + Logo Color Modes) */}
+                <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Portal Appearance (Light / Dark Mode)
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Switch interface brightness and official Educators crest color palette.
+                      </p>
+                    </div>
+
+                    <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-0.5 dark:border-slate-700/80 dark:bg-[#0b1528]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTheme('light');
+                          showToast('Switched portal appearance to Light Mode.', 'info');
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          theme === 'light'
+                            ? 'bg-[#4857a8] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        }`}
+                      >
+                        <Sun className="h-3.5 w-3.5" />
+                        Light
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTheme('dark');
+                          showToast('Switched portal appearance to Dark Mode.', 'info');
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          theme === 'dark'
+                            ? 'bg-[#4857a8] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        }`}
+                      >
+                        <Moon className="h-3.5 w-3.5" />
+                        Dark
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-0.5 dark:border-slate-700/80 dark:bg-[#0b1528]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTheme('light');
-                        showToast('Switched portal appearance to Light Mode.', 'info');
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        theme === 'light'
-                          ? 'bg-[#4857a8] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      <Sun className="h-3.5 w-3.5" />
-                      Light
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTheme('dark');
-                        showToast('Switched portal appearance to Dark Mode.', 'info');
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        theme === 'dark'
-                          ? 'bg-[#4857a8] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      <Moon className="h-3.5 w-3.5" />
-                      Dark
-                    </button>
+                  <div className="grid grid-cols-2 gap-2.5 border-t border-slate-200/70 pt-3 sm:grid-cols-4 dark:border-slate-800">
+                    {COLOR_MODES.map((option) => {
+                      const active = colorMode === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => {
+                            setColorMode(option.id);
+                            showToast(`Applied ${option.label} crest color mode.`, 'info');
+                          }}
+                          className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                            active
+                              ? 'border-slate-900/30 bg-white shadow-xs dark:border-white/30 dark:bg-[#0b1528]'
+                              : 'border-slate-200/80 bg-white/60 hover:bg-white dark:border-slate-800 dark:bg-[#0b1528]/50 dark:hover:bg-[#0b1528]'
+                          }`}
+                        >
+                          <span
+                            className="h-5 w-5 shrink-0 rounded-full shadow-xs ring-2 ring-white dark:ring-slate-900"
+                            style={{
+                              background: `linear-gradient(135deg, ${option.primary}, ${option.secondary})`,
+                            }}
+                          />
+                          <span className="min-w-0">
+                            <span className="block truncate text-xs font-semibold text-slate-900 dark:text-white">
+                              {option.label}
+                            </span>
+                            <span className="block truncate text-[10px] text-slate-500 dark:text-slate-400">
+                              {option.crestPart}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
